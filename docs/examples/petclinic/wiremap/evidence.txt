@@ -1,0 +1,54 @@
+service api-gateway {
+  at docker-compose.yml | api-gateway:
+  on java at spring-petclinic-api-gateway/pom.xml | <artifactId>spring-petclinic-api-gateway</artifactId>
+  call customers-service at spring-petclinic-api-gateway/src/main/java/org/springframework/samples/petclinic/api/application/CustomersServiceClient.java | return webClientBuilder.build().get()
+  call customers-service at spring-petclinic-api-gateway/src/main/java/org/springframework/samples/petclinic/api/application/CustomersServiceClient.java | .uri("http://customers-service/owners/{ownerId}", ownerId)
+  call genai-service at spring-petclinic-api-gateway/src/main/resources/application.yml | uri: lb://genai-service
+  call vets-service at spring-petclinic-api-gateway/src/main/resources/application.yml | uri: lb://vets-service
+  call visits-service at spring-petclinic-api-gateway/src/main/java/org/springframework/samples/petclinic/api/application/VisitsServiceClient.java | return webClientBuilder.build()
+  call visits-service at spring-petclinic-api-gateway/src/main/java/org/springframework/samples/petclinic/api/application/VisitsServiceClient.java | private String hostname = "http://visits-service/";
+}
+service customers-service {
+  at docker-compose.yml | customers-service:
+  on java at spring-petclinic-customers-service/pom.xml | <artifactId>spring-petclinic-customers-service</artifactId>
+  write customers-service-db at spring-petclinic-customers-service/pom.xml | <artifactId>spring-boot-starter-data-jpa</artifactId>
+}
+service genai-service {
+  at docker-compose.yml | genai-service:
+  on java at spring-petclinic-genai-service/pom.xml | <artifactId>spring-petclinic-genai-service</artifactId>
+  call api.openai.com at spring-petclinic-genai-service/pom.xml | <artifactId>spring-ai-starter-model-openai</artifactId>
+  call api.openai.com known | The OpenAI Java SDK sets PRODUCTION_URL in https://github.com/openai/openai-java/blob/main/openai-java-core/src/main/kotlin/com/openai/core/ClientOptions.kt
+  call customers-service at spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/AIDataProvider.java | this.restClient = RestClient.builder().build();
+  call customers-service at spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/AIDataProvider.java | return discoveryClient.getInstances("customers-service").get(0).getUri();
+  call vets-service at spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/VectorStoreController.java | this.webClient = webClientBuilder.build();
+  call vets-service at spring-petclinic-genai-service/src/main/java/org/springframework/samples/petclinic/genai/VectorStoreController.java | String vetsHostname = "http://vets-service/";
+}
+service vets-service {
+  at docker-compose.yml | vets-service:
+  on java at spring-petclinic-vets-service/pom.xml | <artifactId>spring-petclinic-vets-service</artifactId>
+  read vets-service-db at spring-petclinic-vets-service/pom.xml | <artifactId>spring-boot-starter-data-jpa</artifactId>
+}
+service visits-service {
+  at docker-compose.yml | visits-service:
+  on java at spring-petclinic-visits-service/pom.xml | <artifactId>spring-petclinic-visits-service</artifactId>
+  write visits-service-db at spring-petclinic-visits-service/pom.xml | <artifactId>spring-boot-starter-data-jpa</artifactId>
+}
+store customers-service-db {
+  at spring-petclinic-customers-service/pom.xml | <artifactId>hsqldb</artifactId>
+  on hsqldb at spring-petclinic-customers-service/pom.xml | <artifactId>hsqldb</artifactId>
+}
+store vets-service-db {
+  at spring-petclinic-vets-service/pom.xml | <artifactId>hsqldb</artifactId>
+  on hsqldb at spring-petclinic-vets-service/pom.xml | <artifactId>hsqldb</artifactId>
+}
+store visits-service-db {
+  at spring-petclinic-visits-service/pom.xml | <artifactId>hsqldb</artifactId>
+  on hsqldb at spring-petclinic-visits-service/pom.xml | <artifactId>hsqldb</artifactId>
+}
+actor operator {
+  call api-gateway at docker-compose.yml | - 8080:8080
+  call api-gateway known | The deployment's remote application.yml enables HTTP Actuator endpoints including Spring Cloud's configuration refresh. https://github.com/spring-petclinic/spring-petclinic-microservices-config/blob/323993ce2519c6d02df63e08bf4458d123d3b611/application.yml
+}
+actor user {
+  call api-gateway at docker-compose.yml | - 8080:8080
+}

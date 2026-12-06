@@ -1,0 +1,4 @@
+# Ends a confirmed booking at the time its confirmation set, unless it was paid. The service looks for such bookings every 30 seconds.
+job expire-booking as ExpireBooking in booking-service after the booking's expiry time {
+  trigger expire
+}

@@ -1,0 +1,35 @@
+service orders on go {
+  call payment-provider
+  write orders-db
+  publish order-placed
+}
+service shipping on java {
+  call carrier
+  consume order-placed
+}
+service web on typescript {
+  call orders
+}
+job sales-report on sql {
+  read orders-db
+}
+store orders-db on postgres
+channel order-placed on kafka
+external carrier outside
+external payment-provider outside
+actor user {
+  call web
+}
+
+group checkout {
+  member orders
+  member orders-db
+  member web
+}
+group fulfilment {
+  member order-placed
+  member shipping
+}
+
+rule no edge to payment-provider except from orders
+rule no write to orders-db except from orders

@@ -1,0 +1,79 @@
+service adservice {
+  at release/kubernetes-manifests.yaml | name: adservice
+  on java at src/adservice/build.gradle | sourceCompatibility = JavaVersion.VERSION_21
+}
+service cartservice {
+  at release/kubernetes-manifests.yaml | name: cartservice
+  on csharp at src/cartservice/src/cartservice.csproj | <Project Sdk="Microsoft.NET.Sdk.Web">
+  write redis-cart at src/cartservice/src/Startup.cs | services.AddStackExchangeRedisCache(options =>
+  write redis-cart at release/kubernetes-manifests.yaml | value: "redis-cart:6379"
+}
+service checkoutservice {
+  at release/kubernetes-manifests.yaml | name: checkoutservice
+  on go at src/checkoutservice/go.mod | go 1.25.0
+  call cartservice at src/checkoutservice/main.go | cart, err := pb.NewCartServiceClient(cs.cartSvcConn).GetCart(ctx, &pb.GetCartRequest{UserId: userID})
+  call cartservice at release/kubernetes-manifests.yaml | value: "cartservice:7070"
+  call currencyservice at src/checkoutservice/main.go | result, err := pb.NewCurrencyServiceClient(cs.currencySvcConn).Convert(context.TODO(), &pb.CurrencyConversionRequest{
+  call currencyservice at release/kubernetes-manifests.yaml | value: "currencyservice:7000"
+  call emailservice at src/checkoutservice/main.go | _, err := pb.NewEmailServiceClient(cs.emailSvcConn).SendOrderConfirmation(ctx, &pb.SendOrderConfirmationRequest{
+  call emailservice at release/kubernetes-manifests.yaml | value: "emailservice:5000"
+  call paymentservice at src/checkoutservice/main.go | paymentResp, err := pb.NewPaymentServiceClient(cs.paymentSvcConn).Charge(ctx, &pb.ChargeRequest{
+  call paymentservice at release/kubernetes-manifests.yaml | value: "paymentservice:50051"
+  call productcatalogservice at src/checkoutservice/main.go | cl := pb.NewProductCatalogServiceClient(cs.productCatalogSvcConn)
+  call productcatalogservice at release/kubernetes-manifests.yaml | value: "productcatalogservice:3550"
+  call shippingservice at src/checkoutservice/main.go | shippingQuote, err := pb.NewShippingServiceClient(cs.shippingSvcConn).
+  call shippingservice at release/kubernetes-manifests.yaml | value: "shippingservice:50051"
+}
+service currencyservice {
+  at release/kubernetes-manifests.yaml | name: currencyservice
+  on javascript at src/currencyservice/package.json | "name": "grpc-currency-service",
+}
+service emailservice {
+  at release/kubernetes-manifests.yaml | name: emailservice
+  on python at src/emailservice/Dockerfile | FROM --platform=$BUILDPLATFORM python:3.14.7-alpine
+}
+service frontend {
+  at release/kubernetes-manifests.yaml | name: frontend
+  on go at src/frontend/go.mod | go 1.25.0
+  call adservice at src/frontend/rpc.go | resp, err := pb.NewAdServiceClient(fe.adSvcConn).GetAds(ctx, &pb.AdRequest{
+  call adservice at release/kubernetes-manifests.yaml | value: "adservice:9555"
+  call cartservice at src/frontend/rpc.go | resp, err := pb.NewCartServiceClient(fe.cartSvcConn).GetCart(ctx, &pb.GetCartRequest{UserId: userID})
+  call cartservice at release/kubernetes-manifests.yaml | value: "cartservice:7070"
+  call checkoutservice at src/frontend/handlers.go | order, err := pb.NewCheckoutServiceClient(fe.checkoutSvcConn).
+  call checkoutservice at release/kubernetes-manifests.yaml | value: "checkoutservice:5050"
+  call currencyservice at src/frontend/rpc.go | currs, err := pb.NewCurrencyServiceClient(fe.currencySvcConn).
+  call currencyservice at release/kubernetes-manifests.yaml | value: "currencyservice:7000"
+  call packaging-service-url at src/frontend/packaging_info.go | resp, err := http.Get(url)
+  call packaging-service-url at src/frontend/packaging_info.go | packagingServiceUrl = os.Getenv("PACKAGING_SERVICE_URL")
+  call productcatalogservice at src/frontend/rpc.go | resp, err := pb.NewProductCatalogServiceClient(fe.productCatalogSvcConn).
+  call productcatalogservice at release/kubernetes-manifests.yaml | value: "productcatalogservice:3550"
+  call recommendationservice at src/frontend/rpc.go | resp, err := pb.NewRecommendationServiceClient(fe.recommendationSvcConn).ListRecommendations(ctx,
+  call recommendationservice at release/kubernetes-manifests.yaml | value: "recommendationservice:8080"
+  call shippingservice at src/frontend/rpc.go | quote, err := pb.NewShippingServiceClient(fe.shippingSvcConn).GetQuote(ctx,
+  call shippingservice at release/kubernetes-manifests.yaml | value: "shippingservice:50051"
+}
+service paymentservice {
+  at release/kubernetes-manifests.yaml | name: paymentservice
+  on javascript at src/paymentservice/package.json | "name": "paymentservice",
+}
+service productcatalogservice {
+  at release/kubernetes-manifests.yaml | name: productcatalogservice
+  on go at src/productcatalogservice/go.mod | go 1.25.8
+}
+service recommendationservice {
+  at release/kubernetes-manifests.yaml | name: recommendationservice
+  on python at src/recommendationservice/Dockerfile | FROM --platform=$BUILDPLATFORM python:3.14.7-alpine
+  call productcatalogservice at src/recommendationservice/recommendation_server.py | product_catalog_stub = demo_pb2_grpc.ProductCatalogServiceStub(channel)
+  call productcatalogservice at release/kubernetes-manifests.yaml | value: "productcatalogservice:3550"
+}
+service shippingservice {
+  at release/kubernetes-manifests.yaml | name: shippingservice
+  on go at src/shippingservice/go.mod | go 1.26.0
+}
+store redis-cart {
+  at release/kubernetes-manifests.yaml | name: redis-cart
+  on redis at release/kubernetes-manifests.yaml | image: redis:alpine
+}
+actor user {
+  call frontend at release/kubernetes-manifests.yaml | type: LoadBalancer
+}

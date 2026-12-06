@@ -1,0 +1,11 @@
+<svg width="260" height="260" viewBox="0 0 260 260" xmlns="http://www.w3.org/2000/svg">
+  <!-- three nodes wired together: a service, a store and a channel -->
+  <g fill="none" stroke="#2F8F83" stroke-width="14" stroke-linecap="round">
+    <path d="M70 80 L190 80"></path>
+    <path d="M70 80 L130 190"></path>
+    <path d="M190 80 L130 190"></path>
+  </g>
+  <circle cx="70" cy="80" r="34" fill="#2F8F83"></circle>
+  <rect x="158" y="48" width="64" height="64" rx="14" fill="#2F8F83"></rect>
+  <path d="M130 152 L168 218 L92 218 Z" fill="#2F8F83" stroke="#2F8F83" stroke-width="10" stroke-linejoin="round"></path>
+</svg>

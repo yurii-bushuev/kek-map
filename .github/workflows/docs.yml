@@ -1,0 +1,19 @@
+name: Docs
+
+# By hand only: nothing starts on a pull request or a release in this repository.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# PR builds use their own group so they never queue behind or cancel a release deployment.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('docs-pr-{0}', github.ref) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  docs:
+    uses: ghostdogpr/.github/.github/workflows/docs.yml@v1

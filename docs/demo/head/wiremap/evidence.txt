@@ -1,0 +1,44 @@
+service orders {
+  at deploy/compose.yaml | orders:
+  on go at services/orders/go.mod | go 1.23
+  call payment-provider at services/orders/payment.go | client := payments.NewClient(cfg.PaymentProviderURL)
+  call payment-provider at deploy/orders.env | PAYMENT_PROVIDER_URL=https://api.payments.example.com/v2
+  write orders-db at services/orders/store.go | db, err := sql.Open("pgx", cfg.DatabaseURL)
+  write orders-db at deploy/orders.env | DATABASE_URL=postgres://orders-db:5432/orders
+  publish order-placed at services/orders/events.go | Topic: "order-placed",
+}
+service shipping {
+  at deploy/compose.yaml | shipping:
+  on java at services/shipping/pom.xml | <maven.compiler.release>21</maven.compiler.release>
+  call carrier at services/shipping/src/main/java/bookshop/shipping/CarrierClient.java | URI.create(config.carrierUrl())
+  call carrier at deploy/shipping.env | CARRIER_URL=https://api.carrier.example.com
+  consume order-placed at services/shipping/src/main/java/bookshop/shipping/OrderListener.java | @KafkaListener(topics = "order-placed")
+}
+service web {
+  at deploy/compose.yaml | web:
+  on typescript at web/package.json | "typescript": "^5.6.0"
+  call orders at web/src/api/orders.ts | const ordersUrl = process.env.ORDERS_URL ?? "http://orders:8080";
+}
+job sales-report {
+  at deploy/scheduled-queries.yaml | - name: sales-report
+  on sql at deploy/scheduled-queries.yaml | query: sql/sales-report.sql
+  read orders-db at sql/sales-report.sql | FROM orders
+}
+store orders-db {
+  at deploy/compose.yaml | orders-db:
+  on postgres at deploy/compose.yaml | image: postgres:17
+}
+channel order-placed {
+  at deploy/topics.yaml | - name: order-placed
+  on kafka at deploy/compose.yaml | image: apache/kafka:3.9.0
+}
+actor user {
+  call web at deploy/ingress.yaml | service: web
+}
+
+group checkout {
+  at docs/teams.md | The checkout team runs web, orders and orders-db.
+}
+group fulfilment {
+  at docs/teams.md | The fulfilment team runs shipping and the order-placed topic.
+}

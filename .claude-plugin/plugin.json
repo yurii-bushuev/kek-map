@@ -1,0 +1,12 @@
+{
+  "name": "wiremap",
+  "description": "Write or update a repository's Wiremap model, or report what a pull request changes in its architecture.",
+  "author": {
+    "name": "ghostdogpr",
+    "url": "https://github.com/ghostdogpr"
+  },
+  "homepage": "https://ghostdogpr.github.io/wiremap/",
+  "repository": "https://github.com/ghostdogpr/wiremap",
+  "license": "Apache-2.0",
+  "keywords": ["architecture", "model", "diagram", "pull-request"]
+}

@@ -1,0 +1,5 @@
+# The system that reserves the seats of a concert for a booking.
+external ticket-reservation-service as TicketReservationService {
+  # Reserves seats and says when the reservation ends.
+  command reserve as Reserve
+}

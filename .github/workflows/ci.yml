@@ -1,0 +1,27 @@
+name: CI
+
+# By hand only: nothing starts on a push or a pull request in this repository.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Setup
+        uses: ghostdogpr/.github/actions/setup@v1
+      - name: Check formatting
+        run: sbt --server check
+
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Setup
+        uses: ghostdogpr/.github/actions/setup@v1
+      - name: Run tests
+        run: sbt --server test
+      - name: Link the Scala.js build
+        run: sbt --server viewerJS/fastLinkJS

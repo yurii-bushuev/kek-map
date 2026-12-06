@@ -1,0 +1,35 @@
+service adservice as AdService on java
+service cartservice as CartService on csharp {
+  write redis-cart
+}
+service checkoutservice as CheckoutService on go {
+  call cartservice
+  call currencyservice
+  call emailservice
+  call paymentservice
+  call productcatalogservice
+  call shippingservice
+}
+service currencyservice as CurrencyService on javascript
+service emailservice as EmailService on python
+service frontend on go {
+  call adservice
+  call cartservice
+  call checkoutservice
+  call currencyservice
+  call packaging-service-url
+  call productcatalogservice
+  call recommendationservice
+  call shippingservice
+}
+service paymentservice as PaymentService on javascript
+service productcatalogservice as ProductCatalogService on go
+service recommendationservice as RecommendationService on python {
+  call productcatalogservice
+}
+service shippingservice as ShippingService on go
+store redis-cart on redis
+external packaging-service-url outside
+actor user {
+  call frontend
+}

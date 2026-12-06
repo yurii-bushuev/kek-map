@@ -1,0 +1,151 @@
+service accounting {
+  at compose.full.yaml | accounting:
+  on csharp at src/accounting/Accounting.csproj | <Project Sdk="Microsoft.NET.Sdk">
+  write astronomy_db at src/accounting/Consumer.cs | optionsBuilder.UseNpgsql(connectionString).UseSnakeCaseNamingConvention();
+  write astronomy_db at compose.full.yaml | Password=${POSTGRES_ASTRONOMY_PASSWORD};Database=astronomy_db
+  consume orders at src/accounting/Consumer.cs | _consumer.Subscribe(TopicName);
+  consume orders at .env | KAFKA_TOPIC=orders
+}
+service ad {
+  at compose.yaml | ad:
+  on java at src/ad/build.gradle | sourceCompatibility = JavaVersion.VERSION_21
+  call flagd at src/ad/src/main/java/oteldemo/AdService.java | FlagdProvider flagdProvider = new FlagdProvider(options);
+  call flagd at .env | FLAGD_HOST=flagd
+}
+service cart {
+  at compose.yaml | cart:
+  on csharp at src/cart/src/cart.csproj | <Project Sdk="Microsoft.NET.Sdk.Web">
+  call flagd at src/cart/src/Program.cs | .AddProvider(_ => new FlagdProvider())
+  call flagd at .env | FLAGD_HOST=flagd
+  write valkey-cart at src/cart/src/Program.cs | var store = new ValkeyCartStore(x.GetRequiredService<ILogger<ValkeyCartStore>>(), valkeyAddress);
+  write valkey-cart at .env | VALKEY_ADDR=valkey-cart:${VALKEY_PORT}
+}
+service checkout {
+  at compose.yaml | checkout:
+  on go at src/checkout/go.mod | go 1.26.0
+  call cart at src/checkout/main.go | svc.cartSvcClient = pb.NewCartServiceClient(c)
+  call cart at .env | CART_ADDR=cart:${CART_PORT}
+  call currency at src/checkout/main.go | svc.currencySvcClient = pb.NewCurrencyServiceClient(c)
+  call currency at .env | CURRENCY_ADDR=currency:${CURRENCY_PORT}
+  call email at src/checkout/main.go | cs.emailSvcAddr+"/send_order_confirmation"
+  call email at .env | EMAIL_ADDR=http://email:${EMAIL_PORT}
+  call flagd at src/checkout/main.go | provider, err := flagd.NewProvider()
+  call flagd at .env | FLAGD_HOST=flagd
+  call payment at src/checkout/main.go | svc.paymentSvcClient = pb.NewPaymentServiceClient(c)
+  call payment at .env | PAYMENT_ADDR=payment:${PAYMENT_PORT}
+  call product-catalog at src/checkout/main.go | svc.productCatalogSvcClient = pb.NewProductCatalogServiceClient(c)
+  call product-catalog at .env | PRODUCT_CATALOG_ADDR=product-catalog:${PRODUCT_CATALOG_PORT}
+  call shipping at src/checkout/main.go | req, err := http.NewRequestWithContext(ctx, "POST", cs.shippingSvcAddr+"/get-quote", bytes.NewBuffer(quotePayload))
+  call shipping at .env | SHIPPING_ADDR=http://shipping:${SHIPPING_PORT}
+  publish orders at src/checkout/main.go | svc.KafkaProducerClient, err = kafka.CreateKafkaProducer([]string{svc.kafkaBrokerSvcAddr}, logger)
+  publish orders at .env | KAFKA_TOPIC=orders
+}
+service currency {
+  at compose.yaml | currency:
+  on cpp at src/currency/CMakeLists.txt | add_executable(currency src/server.cpp)
+}
+service email {
+  at compose.yaml | email:
+  on ruby at src/email/Dockerfile | FROM docker.io/library/ruby:4.0.5-alpine3.22
+  call flagd at src/email/email_server.rb | flagd_client = OpenFeature::Flagd::Provider.build_client
+  call flagd at .env | FLAGD_HOST=flagd
+}
+service flagd {
+  at compose.yaml | flagd:
+  read src/flagd at compose.yaml | - ./src/flagd:/etc/flagd
+}
+service flagd-ui {
+  at compose.yaml | flagd-ui:
+  on elixir at src/flagd-ui/mix.exs | elixir: "~> 1.20",
+  write src/flagd at compose.yaml | - ./src/flagd:/app/data
+}
+service fraud-detection {
+  at compose.full.yaml | fraud-detection:
+  on kotlin at src/fraud-detection/build.gradle.kts | kotlin("jvm") version "2.4.20"
+  call flagd at src/fraud-detection/src/main/kotlin/frauddetection/main.kt | val flagdProvider = FlagdProvider(options)
+  call flagd at .env | FLAGD_HOST=flagd
+  consume orders at src/fraud-detection/src/main/kotlin/frauddetection/main.kt | val consumer = KafkaConsumer<String, ByteArray>(props).apply {
+  consume orders at .env | KAFKA_TOPIC=orders
+}
+service frontend {
+  at compose.yaml | frontend:
+  on typescript at src/frontend/package.json | "typescript": "6.0.3"
+  call ad at src/frontend/gateways/rpc/Ad.gateway.ts | const client = new AdServiceClient(AD_ADDR, ChannelCredentials.createInsecure());
+  call ad at .env | AD_ADDR=ad:${AD_PORT}
+  call cart at src/frontend/gateways/rpc/Cart.gateway.ts | const client = new CartServiceClient(CART_ADDR, ChannelCredentials.createInsecure());
+  call cart at .env | CART_ADDR=cart:${CART_PORT}
+  call checkout at src/frontend/gateways/rpc/Checkout.gateway.ts | const client = new CheckoutServiceClient(CHECKOUT_ADDR, ChannelCredentials.createInsecure());
+  call checkout at .env | CHECKOUT_ADDR=checkout:${CHECKOUT_PORT}
+  call currency at src/frontend/gateways/rpc/Currency.gateway.ts | const client = new CurrencyServiceClient(CURRENCY_ADDR, ChannelCredentials.createInsecure());
+  call currency at .env | CURRENCY_ADDR=currency:${CURRENCY_PORT}
+  call product-catalog at src/frontend/gateways/rpc/ProductCatalog.gateway.ts | const client = new ProductCatalogServiceClient(PRODUCT_CATALOG_ADDR, ChannelCredentials.createInsecure());
+  call product-catalog at .env | PRODUCT_CATALOG_ADDR=product-catalog:${PRODUCT_CATALOG_PORT}
+  call recommendation at src/frontend/gateways/rpc/Recommendations.gateway.ts | const client = new RecommendationServiceClient(RECOMMENDATION_ADDR, ChannelCredentials.createInsecure());
+  call recommendation at .env | RECOMMENDATION_ADDR=recommendation:${RECOMMENDATION_PORT}
+  call shipping at src/frontend/gateways/http/Shipping.gateway.ts | const response = await fetch(`${SHIPPING_ADDR}/get-quote`, {
+  call shipping at .env | SHIPPING_ADDR=http://shipping:${SHIPPING_PORT}
+}
+service image-provider {
+  at compose.yaml | image-provider:
+}
+service payment {
+  at compose.yaml | payment:
+  on javascript at src/payment/package.json | "main": "index.js",
+  call flagd at src/payment/charge.js | const flagProvider = new FlagdProvider();
+  call flagd at .env | FLAGD_HOST=flagd
+}
+service product-catalog {
+  at compose.yaml | product-catalog:
+  on go at src/product-catalog/go.mod | go 1.26.0
+  call flagd at src/product-catalog/main.go | provider, err := flagd.NewProvider()
+  call flagd at .env | FLAGD_HOST=flagd
+  read astronomy_db at src/product-catalog/main.go | db, err = otelsql.Open("postgres", connStr,
+  read astronomy_db at compose.yaml | @${POSTGRES_HOST}/astronomy_db?sslmode=disable
+}
+service quote {
+  at compose.yaml | quote:
+  on php at src/quote/composer.json | "php": ">= 8.5",
+}
+service recommendation {
+  at compose.yaml | recommendation:
+  on java at src/recommendation/build.gradle | id 'java'
+  call flagd at src/recommendation/src/main/java/oteldemo/recommendation/FeatureFlagConfiguration.java | return new FlagdProvider(FlagdOptions.builder().openTelemetry(openTelemetry).build());
+  call flagd at .env | FLAGD_HOST=flagd
+  call product-catalog at src/recommendation/src/main/java/oteldemo/recommendation/RecommendationApplication.java | @ImportGrpcClients(target = "product-catalog", types = ProductCatalogServiceBlockingStub.class)
+  call product-catalog at .env | PRODUCT_CATALOG_ADDR=product-catalog:${PRODUCT_CATALOG_PORT}
+}
+service shipping {
+  at compose.yaml | shipping:
+  on rust at src/shipping/Cargo.toml | name = "shipping"
+  call flagd at src/shipping/src/main.rs | let provider = FlagdProvider::new(FlagdOptions {
+  call flagd at .env | FLAGD_HOST=flagd
+  call quote at src/shipping/src/shipping_service/quote.rs | let client = awc::Client::new();
+  call quote at .env | QUOTE_ADDR=http://quote:${QUOTE_PORT}
+}
+store astronomy_db {
+  at compose.full.yaml | Password=${POSTGRES_ASTRONOMY_PASSWORD};Database=astronomy_db
+  on postgres at .env | POSTGRES_IMAGE=postgres:18.6
+}
+store src/flagd {
+  at compose.yaml | - ./src/flagd:/etc/flagd
+}
+store valkey-cart {
+  at compose.yaml | valkey-cart:
+  on valkey at .env | VALKEY_IMAGE=ghcr.io/valkey-io/valkey:9.1.2-alpine3.24
+}
+channel orders {
+  at .env | KAFKA_TOPIC=orders
+  on kafka at src/kafka/Dockerfile | FROM apache/kafka:4.3.1
+}
+actor operator {
+  call flagd-ui at src/frontend-proxy/envoy.tmpl.yaml | cluster: flagd-ui
+  call flagd-ui at .env | FLAGD_UI_HOST=flagd-ui
+}
+actor user {
+  call flagd at src/frontend-proxy/envoy.tmpl.yaml | cluster: flagservice,
+  call flagd at .env | FLAGD_HOST=flagd
+  call frontend at src/frontend-proxy/envoy.tmpl.yaml | route: { cluster: frontend }
+  call frontend at .env | FRONTEND_HOST=frontend
+  call image-provider at src/frontend-proxy/envoy.tmpl.yaml | { cluster: image-provider, prefix_rewrite: "/" }
+  call image-provider at .env | IMAGE_PROVIDER_HOST=image-provider
+}

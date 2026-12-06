@@ -1,0 +1,13 @@
+target/
+.bsp/
+.metals/
+.bloop/
+.worktrees/
+.idea/
+build.sbt.semanticdb
+project/metals.sbt
+project/project/metals.sbt
+project/project/project/metals.sbt
+docs/node_modules/
+docs/.vitepress/cache/
+docs/.vitepress/dist/

@@ -1,0 +1,48 @@
+# A client's booking of seats for a concert, from its placement to its payment or its end.
+context booking as Booking {
+  aggregate booking {
+    state awaiting-confirmation as AwaitingConfirmation
+    state canceled as Canceled
+    state confirmed as Confirmed
+    state denied as Denied
+    state settled as Settled
+  }
+  # Cancels a booking that awaits confirmation or is confirmed.
+  command cancel as Cancel {
+    emit booking-cancelled
+  }
+  # Books the reserved tickets. A booking with nothing to pay is settled at once.
+  command confirm as Confirm {
+    emit booking-confirmed
+    emit booking-settled
+  }
+  # Refuses a placed booking whose seats could not be reserved.
+  command deny as Deny {
+    emit booking-denied
+  }
+  # Ends a confirmed booking whose time has passed.
+  command expire as Expire {
+    emit booking-expired
+  }
+  # Places a booking of up to ten distinct seats for a concert.
+  command place as Place {
+    emit booking-placed
+  }
+  # Settles a confirmed booking with the payment that arrived for it.
+  command receive-payment as ReceivePayment {
+    emit booking-paid
+    emit booking-settled
+  }
+  event booking-cancelled as BookingCancelled
+  # Carries the time the booking ends unless it is paid.
+  event booking-confirmed as BookingConfirmed {
+    create expire-booking
+  }
+  event booking-denied as BookingDenied
+  event booking-expired as BookingExpired
+  event booking-paid as BookingPaid
+  event booking-placed as BookingPlaced {
+    create confirm-booking
+  }
+  event booking-settled as BookingSettled
+}

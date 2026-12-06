@@ -1,0 +1,30 @@
+service api-gateway on java {
+  call customers-service
+  call genai-service
+  call vets-service
+  call visits-service
+}
+service customers-service on java {
+  write customers-service-db
+}
+service genai-service on java {
+  call api.openai.com
+  call customers-service
+  call vets-service
+}
+service vets-service on java {
+  read vets-service-db
+}
+service visits-service on java {
+  write visits-service-db
+}
+store customers-service-db on hsqldb
+store vets-service-db on hsqldb
+store visits-service-db on hsqldb
+external api.openai.com outside
+actor operator {
+  call api-gateway
+}
+actor user {
+  call api-gateway
+}

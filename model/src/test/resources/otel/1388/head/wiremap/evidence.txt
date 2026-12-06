@@ -1,0 +1,113 @@
+service accountingservice {
+  at docker-compose.yml | accountingservice:
+  on go at src/accountingservice/go.mod | go 1.22
+  consume orders at src/accountingservice/main.go | if consumerGroup, err = kafka.StartConsumerGroup(ctx, brokerList, log); err != nil {
+  consume orders at src/accountingservice/kafka/consumer.go | Topic           = "orders"
+}
+service adservice {
+  at docker-compose.yml | adservice:
+  on java at src/adservice/build.gradle | sourceCompatibility = JavaVersion.VERSION_21
+  call flagd at src/adservice/src/main/java/oteldemo/AdService.java | FlagdProvider flagdProvider = new FlagdProvider(options);
+  call flagd at .env | FLAGD_HOST=flagd
+}
+service cartservice {
+  at docker-compose.yml | cartservice:
+  on csharp at src/cartservice/src/cartservice.csproj | <Project Sdk="Microsoft.NET.Sdk.Web">
+  call flagd at src/cartservice/src/Program.cs | var flagdProvider = new FlagdProvider();
+  call flagd at .env | FLAGD_HOST=flagd
+  write redis-cart at src/cartservice/src/Program.cs | var store = new RedisCartStore(x.GetRequiredService<ILogger<RedisCartStore>>(), redisAddress);
+  write redis-cart at .env | REDIS_ADDR=redis-cart:${REDIS_PORT}
+}
+service checkoutservice {
+  at docker-compose.yml | checkoutservice:
+  on go at src/checkoutservice/go.mod | go 1.22
+  call cartservice at src/checkoutservice/main.go | svc.cartSvcClient = pb.NewCartServiceClient(c)
+  call cartservice at .env | CART_SERVICE_ADDR=cartservice:${CART_SERVICE_PORT}
+  call currencyservice at src/checkoutservice/main.go | svc.currencySvcClient = pb.NewCurrencyServiceClient(c)
+  call currencyservice at .env | CURRENCY_SERVICE_ADDR=currencyservice:${CURRENCY_SERVICE_PORT}
+  call emailservice at src/checkoutservice/main.go | otelhttp.Post(ctx, cs.emailSvcAddr+"/send_order_confirmation"
+  call emailservice at .env | EMAIL_SERVICE_ADDR=http://emailservice:${EMAIL_SERVICE_PORT}
+  call paymentservice at src/checkoutservice/main.go | svc.paymentSvcClient = pb.NewPaymentServiceClient(c)
+  call paymentservice at .env | PAYMENT_SERVICE_ADDR=paymentservice:${PAYMENT_SERVICE_PORT}
+  call productcatalogservice at src/checkoutservice/main.go | svc.productCatalogSvcClient = pb.NewProductCatalogServiceClient(c)
+  call productcatalogservice at .env | PRODUCT_CATALOG_SERVICE_ADDR=productcatalogservice:${PRODUCT_CATALOG_SERVICE_PORT}
+  call shippingservice at src/checkoutservice/main.go | svc.shippingSvcClient = pb.NewShippingServiceClient(c)
+  call shippingservice at .env | SHIPPING_SERVICE_ADDR=shippingservice:${SHIPPING_SERVICE_PORT}
+  publish orders at src/checkoutservice/main.go | svc.KafkaProducerClient, err = kafka.CreateKafkaProducer([]string{svc.kafkaBrokerSvcAddr}, log)
+  publish orders at src/checkoutservice/kafka/producer.go | Topic           = "orders"
+}
+service currencyservice {
+  at docker-compose.yml | currencyservice:
+  on cpp at src/currencyservice/CMakeLists.txt | add_executable(currencyservice src/server.cpp)
+}
+service emailservice {
+  at docker-compose.yml | emailservice:
+  on ruby at src/emailservice/Dockerfile | FROM ruby:3.2.2-slim as base
+}
+service flagd {
+  at docker-compose.yml | flagd:
+}
+service frauddetectionservice {
+  at docker-compose.yml | frauddetectionservice:
+  on kotlin at src/frauddetectionservice/build.gradle.kts | kotlin("jvm") version "1.9.20"
+  consume orders at src/frauddetectionservice/src/main/kotlin/frauddetectionservice/main.kt | subscribe(listOf(topic))
+  consume orders at src/frauddetectionservice/src/main/kotlin/frauddetectionservice/main.kt | const val topic = "orders"
+}
+service frontend {
+  at docker-compose.yml | frontend:
+  on typescript at src/frontend/package.json | "typescript": "5.2.2"
+  call adservice at src/frontend/gateways/rpc/Ad.gateway.ts | const client = new AdServiceClient(AD_SERVICE_ADDR, ChannelCredentials.createInsecure());
+  call adservice at .env | AD_SERVICE_ADDR=adservice:${AD_SERVICE_PORT}
+  call cartservice at src/frontend/gateways/rpc/Cart.gateway.ts | const client = new CartServiceClient(CART_SERVICE_ADDR, ChannelCredentials.createInsecure());
+  call cartservice at .env | CART_SERVICE_ADDR=cartservice:${CART_SERVICE_PORT}
+  call checkoutservice at src/frontend/gateways/rpc/Checkout.gateway.ts | const client = new CheckoutServiceClient(CHECKOUT_SERVICE_ADDR, ChannelCredentials.createInsecure());
+  call checkoutservice at .env | CHECKOUT_SERVICE_ADDR=checkoutservice:${CHECKOUT_SERVICE_PORT}
+  call currencyservice at src/frontend/gateways/rpc/Currency.gateway.ts | const client = new CurrencyServiceClient(CURRENCY_SERVICE_ADDR, ChannelCredentials.createInsecure());
+  call currencyservice at .env | CURRENCY_SERVICE_ADDR=currencyservice:${CURRENCY_SERVICE_PORT}
+  call productcatalogservice at src/frontend/gateways/rpc/ProductCatalog.gateway.ts | const client = new ProductCatalogServiceClient(PRODUCT_CATALOG_SERVICE_ADDR, ChannelCredentials.createInsecure());
+  call productcatalogservice at .env | PRODUCT_CATALOG_SERVICE_ADDR=productcatalogservice:${PRODUCT_CATALOG_SERVICE_PORT}
+  call recommendationservice at src/frontend/gateways/rpc/Recommendations.gateway.ts | const client = new RecommendationServiceClient(RECOMMENDATION_SERVICE_ADDR, ChannelCredentials.createInsecure());
+  call recommendationservice at .env | RECOMMENDATION_SERVICE_ADDR=recommendationservice:${RECOMMENDATION_SERVICE_PORT}
+  call shippingservice at src/frontend/gateways/rpc/Shipping.gateway.ts | const client = new ShippingServiceClient(SHIPPING_SERVICE_ADDR, ChannelCredentials.createInsecure());
+  call shippingservice at .env | SHIPPING_SERVICE_ADDR=shippingservice:${SHIPPING_SERVICE_PORT}
+}
+service paymentservice {
+  at docker-compose.yml | paymentservice:
+  on javascript at src/paymentservice/package.json | "main": "index.js",
+}
+service productcatalogservice {
+  at docker-compose.yml | productcatalogservice:
+  on go at src/productcatalogservice/go.mod | go 1.22
+  call flagd at src/productcatalogservice/main.go | openfeature.SetProvider(flagd.NewProvider())
+  call flagd at .env | FLAGD_HOST=flagd
+}
+service quoteservice {
+  at docker-compose.yml | quoteservice:
+  on php at src/quoteservice/composer.json | "php": ">= 8.3",
+}
+service recommendationservice {
+  at docker-compose.yml | recommendationservice:
+  on python at src/recommendationservice/Dockerfile | FROM python:3.12-slim-bookworm as base
+  call flagd at src/recommendationservice/recommendation_server.py | api.set_provider(FlagdProvider(host=os.environ.get('FLAGD_HOST', 'flagd'), port=os.environ.get('FLAGD_PORT', 8013)))
+  call flagd at .env | FLAGD_HOST=flagd
+  call productcatalogservice at src/recommendationservice/recommendation_server.py | product_catalog_stub = demo_pb2_grpc.ProductCatalogServiceStub(pc_channel)
+  call productcatalogservice at .env | PRODUCT_CATALOG_SERVICE_ADDR=productcatalogservice:${PRODUCT_CATALOG_SERVICE_PORT}
+}
+service shippingservice {
+  at docker-compose.yml | shippingservice:
+  on rust at src/shippingservice/Cargo.toml | name = "shippingservice"
+  call quoteservice at src/shippingservice/src/shipping_service/quote.rs | let client = ClientBuilder::new(reqwest::Client::new())
+  call quoteservice at .env | QUOTE_SERVICE_ADDR=http://quoteservice:${QUOTE_SERVICE_PORT}
+}
+store redis-cart {
+  at docker-compose.yml | redis-cart:
+  on redis at .env | REDIS_IMAGE=redis:7.2-alpine
+}
+channel orders {
+  at src/checkoutservice/kafka/producer.go | Topic           = "orders"
+  on kafka at src/kafka/Dockerfile | FROM confluentinc/cp-kafka:7.5.2
+}
+actor user {
+  call frontend at src/frontendproxy/envoy.tmpl.yaml | - match: { prefix: "/" }
+  call frontend at .env | FRONTEND_HOST=frontend
+}

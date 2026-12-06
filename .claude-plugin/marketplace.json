@@ -1,0 +1,18 @@
+{
+  "name": "wiremap",
+  "owner": {
+    "name": "ghostdogpr",
+    "url": "https://github.com/ghostdogpr"
+  },
+  "metadata": {
+    "description": "The Wiremap skill: write, update and report on a repository's architecture model."
+  },
+  "plugins": [
+    {
+      "name": "wiremap",
+      "source": "./",
+      "description": "Write or update a repository's Wiremap model, or report what a pull request changes in its architecture.",
+      "category": "development"
+    }
+  ]
+}

@@ -1,0 +1,102 @@
+name: Release
+
+# Builds the wiremap native image on each platform, checks its version and the otel-demo golden report, and uploads it,
+# compressed, to the release.
+# The version comes from the release tag (v0.1.0 gives 0.1.0), through sbt-dynver, so the checkout needs the tags. The
+# plugin downloads the release that skills/wiremap/wiremap-version.txt names, so a release first bumps that file to its
+# own version.
+
+# By hand only: nothing starts on a release in this repository.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  native-image:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            asset: wiremap-linux-x86_64
+          - os: ubuntu-24.04-arm
+            asset: wiremap-linux-aarch64
+          - os: macos-15
+            asset: wiremap-macos-aarch64
+          - os: macos-15-intel
+            asset: wiremap-macos-x86_64
+          - os: windows-2025
+            asset: wiremap-windows-x86_64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Check the skill's version
+        if: github.event_name == 'release'
+        run: |
+          skill=$(tr -d '[:space:]' < skills/wiremap/wiremap-version.txt)
+          if [ "$skill" != "${GITHUB_REF_NAME#v}" ]; then
+            echo "skills/wiremap/wiremap-version.txt holds '$skill' for the release $GITHUB_REF_NAME: bump it first"
+            exit 1
+          fi
+      - name: Setup GraalVM
+        uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: '25'
+          distribution: 'graalvm-community'
+      - name: Setup sbt
+        uses: sbt/setup-sbt@v1
+      - name: Cache scala dependencies
+        uses: coursier/cache-action@v8
+      - name: Build native image
+        run: sbt --server cli/nativeImage
+      - name: Check the binary
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then exe=wiremap.exe; else exe=wiremap; fi
+          mkdir -p dist
+          cp target/out/jvm/scala-*/wiremap-cli/native-image/"$exe" "dist/$exe"
+          "dist/$exe" --version
+          version=$("dist/$exe" --version)
+          if [ "$GITHUB_EVENT_NAME" = "release" ] && [ "$version" != "wiremap ${GITHUB_REF_NAME#v}" ]; then
+            echo "the binary prints '$version' for the release $GITHUB_REF_NAME"
+            exit 1
+          fi
+          # The otel-demo golden report: the binary must print it byte for byte (.gitattributes keeps it LF on Windows).
+          otel=model/src/test/resources/otel/457
+          "dist/$exe" report --base "$otel/base" --root "$otel/head" > dist/report.md
+          cmp dist/report.md "$otel/report.md"
+          echo "EXE=$exe" >> "$GITHUB_ENV"
+      - name: Compress
+        run: |
+          cd dist
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            7z a "${{ matrix.asset }}.zip" "$EXE"
+            archive="${{ matrix.asset }}.zip"
+          else
+            tar -czf "${{ matrix.asset }}.tar.gz" "$EXE"
+            archive="${{ matrix.asset }}.tar.gz"
+          fi
+          if command -v sha256sum > /dev/null; then sha256sum "$archive" > "$archive.sha256"; else shasum -a 256 "$archive" > "$archive.sha256"; fi
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+      - name: Upload release asset
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            dist/${{ env.ARCHIVE }}
+            dist/${{ env.ARCHIVE }}.sha256
+      - name: Upload workflow artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.asset }}
+          path: |
+            dist/${{ env.ARCHIVE }}
+            dist/${{ env.ARCHIVE }}.sha256

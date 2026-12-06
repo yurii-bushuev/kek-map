@@ -1,0 +1,51 @@
+service accountingservice as AccountingService on go {
+  consume orders
+}
+service adservice as AdService on java {
+  call flagd
+}
+service cartservice as CartService on csharp {
+  call flagd
+  write redis-cart
+}
+service checkoutservice as CheckoutService on go {
+  call cartservice
+  call currencyservice
+  call emailservice
+  call paymentservice
+  call productcatalogservice
+  call shippingservice
+  publish orders
+}
+service currencyservice as CurrencyService on cpp
+service emailservice as EmailService on ruby
+service flagd
+service frauddetectionservice as FraudDetectionService on kotlin {
+  consume orders
+}
+service frontend on typescript {
+  call adservice
+  call cartservice
+  call checkoutservice
+  call currencyservice
+  call productcatalogservice
+  call recommendationservice
+  call shippingservice
+}
+service paymentservice as PaymentService on javascript
+service productcatalogservice as ProductCatalogService on go {
+  call flagd
+}
+service quoteservice as QuoteService on php
+service recommendationservice as RecommendationService on python {
+  call flagd
+  call productcatalogservice
+}
+service shippingservice as ShippingService on rust {
+  call quoteservice
+}
+store redis-cart on redis
+channel orders on kafka
+actor user {
+  call frontend via frontendproxy
+}

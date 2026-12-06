@@ -1,0 +1,6 @@
+# Reserves the seats of a placed booking and confirms the booking, or denies it when the reservation fails.
+job confirm-booking as ConfirmBooking in booking-service {
+  call reserve
+  trigger confirm
+  trigger deny
+}

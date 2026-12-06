@@ -1,0 +1,57 @@
+service basket-api on csharp {
+  write redis
+  consume eshop_event_bus
+}
+service catalog-api on csharp {
+  write catalogdb
+  publish eshop_event_bus
+  consume eshop_event_bus
+}
+service identity-api on csharp {
+  write identitydb
+}
+service order-processor on csharp {
+  read orderingdb
+  publish eshop_event_bus
+}
+service ordering-api on csharp {
+  write orderingdb
+  publish eshop_event_bus
+  consume eshop_event_bus
+}
+service payment-processor on csharp {
+  publish eshop_event_bus
+  consume eshop_event_bus
+}
+service webapp as WebApp on csharp {
+  call basket-api
+  call catalog-api
+  call identity-api
+  call ordering-api
+  consume eshop_event_bus
+}
+service webhooks-api on csharp {
+  call webhook-subscription-dest-url
+  call webhooksclient
+  write webhooksdb
+  consume eshop_event_bus
+}
+service webhooksclient as WebhooksClient on csharp {
+  call identity-api
+  call webhooks-api
+}
+store catalogdb as CatalogDB on postgres
+store identitydb as IdentityDB on postgres
+store orderingdb as OrderingDB on postgres
+store redis on redis
+store webhooksdb as WebHooksDB on postgres
+channel eshop_event_bus on rabbitmq
+external webhook-subscription-dest-url outside
+actor operator {
+  call catalog-api via mobile-bff
+  call ordering-api via mobile-bff
+}
+actor user {
+  call identity-api
+  call webapp
+}

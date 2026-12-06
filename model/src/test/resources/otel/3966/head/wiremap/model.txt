@@ -1,0 +1,73 @@
+service accounting on csharp {
+  write astronomy_db
+  consume orders
+}
+service ad on java {
+  call flagd
+}
+service cart on csharp {
+  call flagd
+  write valkey-cart
+}
+service checkout on go {
+  call cart
+  call currency
+  call email
+  call flagd
+  call payment
+  call product-catalog
+  call shipping
+  publish orders
+}
+service currency on cpp
+service email on ruby {
+  call flagd
+}
+service flagd {
+  read src/flagd
+}
+service flagd-ui on elixir {
+  write src/flagd
+}
+service fraud-detection on kotlin {
+  call flagd
+  consume orders
+}
+service frontend on typescript {
+  call ad
+  call cart
+  call checkout
+  call currency
+  call product-catalog
+  call recommendation
+  call shipping
+}
+service image-provider
+service payment on javascript {
+  call flagd
+}
+service product-catalog on go {
+  call flagd
+  read astronomy_db
+}
+service quote on php
+service recommendation on java {
+  call flagd
+  call product-catalog
+}
+service shipping on rust {
+  call flagd
+  call quote
+}
+store astronomy_db on postgres
+store src/flagd
+store valkey-cart on valkey
+channel orders on kafka
+actor operator {
+  call flagd-ui via frontend-proxy
+}
+actor user {
+  call flagd via frontend-proxy
+  call frontend via frontend-proxy
+  call image-provider via frontend-proxy
+}

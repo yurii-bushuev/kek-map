@@ -1,0 +1,116 @@
+service basket-api {
+  at src/eShop.AppHost/AppHost.cs | var basketApi = builder.AddDotnetProject("basket-api", "../Basket.API")
+  on csharp at src/Basket.API/Basket.API.csproj | <Project Sdk="Microsoft.NET.Sdk.Web">
+  write redis at src/Basket.API/Extensions/Extensions.cs | builder.AddRedisClient("redis");
+  write redis at src/eShop.AppHost/AppHost.cs | var redis = builder.AddRedis("redis");
+  consume eshop_event_bus at src/Basket.API/Extensions/Extensions.cs | .AddSubscription<OrderStartedIntegrationEvent, OrderStartedIntegrationEventHandler>()
+  consume eshop_event_bus at src/EventBusRabbitMQ/RabbitMQEventBus.cs | private const string ExchangeName = "eshop_event_bus";
+}
+service catalog-api {
+  at src/eShop.AppHost/AppHost.cs | var catalogApi = builder.AddDotnetProject("catalog-api", "../Catalog.API")
+  on csharp at src/Catalog.API/Catalog.API.csproj | <Project Sdk="Microsoft.NET.Sdk.Web">
+  write catalogdb at src/Catalog.API/Extensions/Extensions.cs | builder.AddNpgsqlDbContext<CatalogContext>("catalogdb", configureDbContextOptions: dbContextOptionsBuilder =>
+  write catalogdb at src/eShop.AppHost/AppHost.cs | var catalogDb = postgres.AddDatabase("catalogdb");
+  publish eshop_event_bus at src/Catalog.API/IntegrationEvents/CatalogIntegrationEventService.cs | await eventBus.PublishAsync(evt);
+  publish eshop_event_bus at src/EventBusRabbitMQ/RabbitMQEventBus.cs | private const string ExchangeName = "eshop_event_bus";
+  consume eshop_event_bus at src/Catalog.API/Extensions/Extensions.cs | .AddSubscription<OrderStatusChangedToAwaitingValidationIntegrationEvent,
+  consume eshop_event_bus at src/EventBusRabbitMQ/RabbitMQEventBus.cs | private const string ExchangeName = "eshop_event_bus";
+}
+service identity-api {
+  at src/eShop.AppHost/AppHost.cs | var identityApi = builder.AddDotnetProject("identity-api", "../Identity.API",
+  on csharp at src/Identity.API/Identity.API.csproj | <Project Sdk="Microsoft.NET.Sdk.Web">
+  write identitydb at src/Identity.API/Program.cs | builder.AddNpgsqlDbContext<ApplicationDbContext>("identitydb");
+  write identitydb at src/eShop.AppHost/AppHost.cs | var identityDb = postgres.AddDatabase("identitydb");
+}
+service order-processor {
+  at src/eShop.AppHost/AppHost.cs | builder.AddDotnetProject("order-processor", "../OrderProcessor")
+  on csharp at src/OrderProcessor/OrderProcessor.csproj | <Project Sdk="Microsoft.NET.Sdk.Worker">
+  read orderingdb at src/OrderProcessor/Extensions/Extensions.cs | builder.AddNpgsqlDataSource("orderingdb");
+  read orderingdb at src/eShop.AppHost/AppHost.cs | var orderDb = postgres.AddDatabase("orderingdb");
+  publish eshop_event_bus at src/OrderProcessor/Services/GracePeriodManagerService.cs | await eventBus.PublishAsync(confirmGracePeriodEvent);
+  publish eshop_event_bus at src/EventBusRabbitMQ/RabbitMQEventBus.cs | private const string ExchangeName = "eshop_event_bus";
+}
+service ordering-api {
+  at src/eShop.AppHost/AppHost.cs | var orderingApi = builder.AddDotnetProject("ordering-api", "../Ordering.API")
+  on csharp at src/Ordering.API/Ordering.API.csproj | <Project Sdk="Microsoft.NET.Sdk.Web">
+  write orderingdb at src/Ordering.API/Extensions/Extensions.cs | services.AddDbContext<OrderingContext>(options =>
+  write orderingdb at src/eShop.AppHost/AppHost.cs | var orderDb = postgres.AddDatabase("orderingdb");
+  publish eshop_event_bus at src/Ordering.API/Application/IntegrationEvents/OrderingIntegrationEventService.cs | await _eventBus.PublishAsync(logEvt.IntegrationEvent);
+  publish eshop_event_bus at src/EventBusRabbitMQ/RabbitMQEventBus.cs | private const string ExchangeName = "eshop_event_bus";
+  consume eshop_event_bus at src/Ordering.API/Extensions/Extensions.cs | .AddEventBusSubscriptions();
+  consume eshop_event_bus at src/EventBusRabbitMQ/RabbitMQEventBus.cs | private const string ExchangeName = "eshop_event_bus";
+}
+service payment-processor {
+  at src/eShop.AppHost/AppHost.cs | builder.AddDotnetProject("payment-processor", "../PaymentProcessor")
+  on csharp at src/PaymentProcessor/PaymentProcessor.csproj | <Project Sdk="Microsoft.NET.Sdk.Web">
+  publish eshop_event_bus at src/PaymentProcessor/IntegrationEvents/EventHandling/OrderStatusChangedToStockConfirmedIntegrationEventHandler.cs | await eventBus.PublishAsync(orderPaymentIntegrationEvent);
+  publish eshop_event_bus at src/EventBusRabbitMQ/RabbitMQEventBus.cs | private const string ExchangeName = "eshop_event_bus";
+  consume eshop_event_bus at src/PaymentProcessor/Program.cs | .AddSubscription<OrderStatusChangedToStockConfirmedIntegrationEvent,
+  consume eshop_event_bus at src/EventBusRabbitMQ/RabbitMQEventBus.cs | private const string ExchangeName = "eshop_event_bus";
+}
+service webapp {
+  at src/eShop.AppHost/AppHost.cs | var webApp = builder.AddDotnetProject("webapp", "../WebApp", o => o.LaunchProfileName = launchProfileName)
+  on csharp at src/WebApp/WebApp.csproj | <Project Sdk="Microsoft.NET.Sdk.Web">
+  call basket-api at src/WebApp/Extensions/Extensions.cs | builder.Services.AddGrpcClient<Basket.BasketClient>(o => o.Address = new("http://basket-api"))
+  call catalog-api at src/WebApp/Extensions/Extensions.cs | builder.Services.AddHttpClient<CatalogService>(o => o.BaseAddress = new("https+http://catalog-api"))
+  call identity-api at src/WebApp/Extensions/Extensions.cs | .AddOpenIdConnect(options =>
+  call identity-api at src/eShop.AppHost/AppHost.cs | .WithEnvironment("IdentityUrl", identityEndpoint);
+  call ordering-api at src/WebApp/Extensions/Extensions.cs | builder.Services.AddHttpClient<OrderingService>(o => o.BaseAddress = new("https+http://ordering-api"))
+  consume eshop_event_bus at src/WebApp/Extensions/Extensions.cs | .AddEventBusSubscriptions();
+  consume eshop_event_bus at src/EventBusRabbitMQ/RabbitMQEventBus.cs | private const string ExchangeName = "eshop_event_bus";
+}
+service webhooks-api {
+  at src/eShop.AppHost/AppHost.cs | var webHooksApi = builder.AddDotnetProject("webhooks-api", "../Webhooks.API")
+  on csharp at src/Webhooks.API/Webhooks.API.csproj | <Project Sdk="Microsoft.NET.Sdk.Web">
+  call webhook-subscription-dest-url at src/Webhooks.API/Services/WebhooksSender.cs | var client = httpClientFactory.CreateClient();
+  call webhook-subscription-dest-url at src/Webhooks.API/Services/WebhooksSender.cs | RequestUri = new Uri(subs.DestUrl, UriKind.Absolute),
+  call webhooksclient at src/Webhooks.API/Services/WebhooksSender.cs | var client = httpClientFactory.CreateClient();
+  call webhooksclient at src/WebhookClient/Components/Pages/AddWebhook.razor | var url = $"{baseUrl}webhook-received";
+  write webhooksdb at src/Webhooks.API/Extensions/Extensions.cs | builder.AddNpgsqlDbContext<WebhooksContext>("webhooksdb");
+  write webhooksdb at src/eShop.AppHost/AppHost.cs | var webhooksDb = postgres.AddDatabase("webhooksdb");
+  consume eshop_event_bus at src/Webhooks.API/Extensions/Extensions.cs | .AddEventBusSubscriptions();
+  consume eshop_event_bus at src/EventBusRabbitMQ/RabbitMQEventBus.cs | private const string ExchangeName = "eshop_event_bus";
+}
+service webhooksclient {
+  at src/eShop.AppHost/AppHost.cs | var webhooksClient = builder.AddDotnetProject("webhooksclient", "../WebhookClient",
+  on csharp at src/WebhookClient/WebhookClient.csproj | <Project Sdk="Microsoft.NET.Sdk.Web">
+  call identity-api at src/WebhookClient/Extensions/Extensions.cs | .AddOpenIdConnect(options =>
+  call identity-api at src/eShop.AppHost/AppHost.cs | .WithEnvironment("IdentityUrl", identityEndpoint);
+  call webhooks-api at src/WebhookClient/Extensions/Extensions.cs | builder.Services.AddHttpClient<WebhooksClient>(o => o.BaseAddress = new("http://webhooks-api"))
+}
+store catalogdb {
+  at src/eShop.AppHost/AppHost.cs | var catalogDb = postgres.AddDatabase("catalogdb");
+  on postgres at src/eShop.AppHost/AppHost.cs | .WithImage("ankane/pgvector")
+}
+store identitydb {
+  at src/eShop.AppHost/AppHost.cs | var identityDb = postgres.AddDatabase("identitydb");
+  on postgres at src/eShop.AppHost/AppHost.cs | .WithImage("ankane/pgvector")
+}
+store orderingdb {
+  at src/eShop.AppHost/AppHost.cs | var orderDb = postgres.AddDatabase("orderingdb");
+  on postgres at src/eShop.AppHost/AppHost.cs | .WithImage("ankane/pgvector")
+}
+store redis {
+  at src/eShop.AppHost/AppHost.cs | var redis = builder.AddRedis("redis");
+  on redis at src/Basket.API/Basket.API.csproj | <PackageReference Include="Aspire.StackExchange.Redis" />
+}
+store webhooksdb {
+  at src/eShop.AppHost/AppHost.cs | var webhooksDb = postgres.AddDatabase("webhooksdb");
+  on postgres at src/eShop.AppHost/AppHost.cs | .WithImage("ankane/pgvector")
+}
+channel eshop_event_bus {
+  at src/EventBusRabbitMQ/RabbitMQEventBus.cs | private const string ExchangeName = "eshop_event_bus";
+  on rabbitmq at src/EventBusRabbitMQ/EventBusRabbitMQ.csproj | <PackageReference Include="Aspire.RabbitMQ.Client" />
+}
+actor operator {
+  call catalog-api at src/eShop.AppHost/Extensions.cs | yarp.AddRoute("/api/catalog/{*any}", catalogCluster)
+  call catalog-api at src/eShop.AppHost/Extensions.cs | var catalogCluster = yarp.AddCluster(catalogApi);
+  call ordering-api at src/eShop.AppHost/Extensions.cs | yarp.AddRoute("/api/orders/{*any}", orderingApi.GetEndpoint("http"))
+  call ordering-api at src/eShop.AppHost/AppHost.cs | var orderingApi = builder.AddDotnetProject("ordering-api", "../Ordering.API")
+}
+actor user {
+  call identity-api at src/eShop.AppHost/AppHost.cs | .WithExternalHttpEndpoints()
+  call identity-api at src/eShop.AppHost/AppHost.cs | var identityApi = builder.AddDotnetProject("identity-api", "../Identity.API",
+  call webapp at src/eShop.AppHost/AppHost.cs | .WithExternalHttpEndpoints()
+  call webapp at src/eShop.AppHost/AppHost.cs | var webApp = builder.AddDotnetProject("webapp", "../WebApp", o => o.LaunchProfileName = launchProfileName)
+}
