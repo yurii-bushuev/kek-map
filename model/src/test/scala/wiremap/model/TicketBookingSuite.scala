@@ -65,6 +65,47 @@ class TicketBookingSuite extends munit.FunSuite {
     )
   }
 
+  test("each command applies in the states its decide function accepts, and each event moves the aggregate as its eval function does") {
+    val appliedIn   = booking.commands.map(c => c.id.value -> targets(c.edges, EdgeKind.In)).toMap
+    assertEquals(
+      appliedIn,
+      Map(
+        "cancel"          -> List("awaiting-confirmation", "confirmed"),
+        "confirm"         -> List("awaiting-confirmation"),
+        "deny"            -> List("awaiting-confirmation"),
+        "expire"          -> List("confirmed"),
+        "place"           -> List("none"),
+        "receive-payment" -> List("confirmed")
+      )
+    )
+    val appliedFrom = booking.events.map(e => e.id.value -> targets(e.edges, EdgeKind.From)).toMap
+    assertEquals(
+      appliedFrom,
+      Map(
+        "booking-cancelled" -> List("awaiting-confirmation", "confirmed"),
+        "booking-confirmed" -> List("awaiting-confirmation"),
+        "booking-denied"    -> List("awaiting-confirmation"),
+        "booking-expired"   -> List("confirmed"),
+        "booking-paid"      -> List("confirmed"),
+        "booking-placed"    -> List("none"),
+        "booking-settled"   -> List("confirmed")
+      )
+    )
+    // Only an event that changes the state has a `to` line: a payment that arrives leaves the booking confirmed.
+    val moveTo      = booking.events.map(e => e.id.value -> targets(e.edges, EdgeKind.To)).toMap.filter(_._2.nonEmpty)
+    assertEquals(
+      moveTo,
+      Map(
+        "booking-placed"    -> List("awaiting-confirmation"),
+        "booking-confirmed" -> List("confirmed"),
+        "booking-settled"   -> List("settled"),
+        "booking-denied"    -> List("canceled"),
+        "booking-cancelled" -> List("canceled"),
+        "booking-expired"   -> List("canceled")
+      )
+    )
+  }
+
   test("a placed booking creates the job that reserves its seats and so confirms or denies it; a confirmed one, the job that ends it") {
     val created = booking.events.map(e => e.id.value -> targets(e.edges, EdgeKind.Create)).toMap.filter(_._2.nonEmpty)
     assertEquals(created, Map("booking-placed" -> List("confirm-booking"), "booking-confirmed" -> List("expire-booking")))

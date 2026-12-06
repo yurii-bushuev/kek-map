@@ -146,11 +146,19 @@ object Contexts {
 
   def validate(model: ContextModel): List[Problem] = ContextValidator(model).problems
 
-  // The contexts as the viewer draws them: a group for each context, around its aggregate, commands and events, a group for each external,
-  // around its commands, and a node for each job. A context has one aggregate, so the aggregate is the node of the context's id.
+  // What an `in`, a `from` or a `to` line names when there is no state, as for the command that creates the aggregate.
+  val NoState: NodeId = NodeId("none")
+
+  // The id of the node a state is drawn as: the id of the aggregate's node, a dot, and the state's own id, which is local to the aggregate.
+  def stateId(context: NodeId, state: NodeId): NodeId = NodeId(s"${context.value}.${state.value}")
+
+  // The contexts as the viewer draws them: a group for each context, around its aggregate, its commands and its events and a group of its
+  // own for the states of its aggregate, a group for each external, around its commands, and a node for each job. A context has one
+  // aggregate, so the aggregate is the node of the context's id, and each of its states a node under `stateId`. An edge that names a
+  // state reaches the node of that state, and one that names `NoState` is drawn by nothing.
   def toModel(model: ContextModel): Model = {
     val contexts  = model.contexts.map(_.declaration).map { c =>
-      val members = c.aggregate.toList.map { a =>
+      val holder   = c.aggregate.map { a =>
         Node(
           NodeKind.Aggregate,
           c.id,
@@ -162,30 +170,56 @@ object Contexts {
           a.closingComments,
           a.line
         )
-      } ++ c.commands.map(command) ++ c.events.map(event)
-      (members, Group(GroupId(c.id.value), members.map(n => Member(n.id, Nil, n.line)), Nil, c.comments, c.closingComments, c.line))
+      }
+      val states   = c.aggregate.toList.flatMap(_.states).map { s =>
+        Node(NodeKind.State, stateId(c.id, s.id), Some(s.name), None, Presence.Built, Nil, s.comments, Nil, s.line)
+      }
+      val commands = c.commands.map(command(_, Some(c.id)))
+      val events   = c.events.map(event(_, Some(c.id)))
+      val members  = holder.toList ++ commands ++ events
+      // The states, around the aggregate that holds them, in a region of its own inside the context's.
+      val inner    = Option.when(states.nonEmpty)(
+        Group(GroupId(s"${c.id.value}.states"), (holder.toList ++ states).map(n => Member(n.id, Nil, n.line)), Nil, Nil, Nil, c.line)
+      )
+      val context  = Group(
+        GroupId(c.id.value),
+        members.map(n => Member(n.id, Nil, n.line)),
+        inner.map(g => InnerGroup(g.id, Nil, g.line)).toList,
+        c.comments,
+        c.closingComments,
+        c.line
+      )
+      (members ++ states, context :: inner.toList)
     }
     val externals = model.externals.map(_.declaration).map { e =>
-      val members = e.commands.map(command)
-      (members, Group(GroupId(e.id.value), members.map(n => Member(n.id, Nil, n.line)), Nil, e.comments, e.closingComments, e.line))
+      val members = e.commands.map(command(_, None))
+      val group   = Group(GroupId(e.id.value), members.map(n => Member(n.id, Nil, n.line)), Nil, e.comments, e.closingComments, e.line)
+      (members, List(group))
     }
     val jobs      = model.jobs.map(_.declaration).map(job)
     Model(
       (contexts ++ externals).flatMap(_._1) ++ jobs,
-      (contexts ++ externals).map(_._2),
+      (contexts ++ externals).flatMap(_._2),
       Nil,
       Nil
     )
   }
 
-  private def command(c: Command): Node =
-    Node(NodeKind.Command, c.id, Some(c.name), None, Presence.Built, c.edges, c.comments, c.closingComments, c.line)
+  // A command with the edges the viewer draws: those that name a state reach the nodes of those states of the context `own`, which an
+  // external's command has none of.
+  private def command(c: Command, own: Option[NodeId]): Node =
+    Node(NodeKind.Command, c.id, Some(c.name), None, Presence.Built, c.edges.flatMap(drawn(_, own)), c.comments, c.closingComments, c.line)
 
-  private def event(e: Event): Node =
-    Node(NodeKind.Event, e.id, Some(e.name), None, Presence.Built, e.edges, e.comments, e.closingComments, e.line)
+  private def event(e: Event, own: Option[NodeId]): Node =
+    Node(NodeKind.Event, e.id, Some(e.name), None, Presence.Built, e.edges.flatMap(drawn(_, own)), e.comments, e.closingComments, e.line)
 
   private def job(j: Job): Node =
     Node(NodeKind.Job, j.id, Some(j.name), None, Presence.Built, j.edges, j.comments, j.closingComments, j.line)
+
+  // An edge as the viewer draws it, which is the edge itself but for one that names a state: that reaches the node of the state under the
+  // id of its context's, or is left out when it names `NoState`.
+  private def drawn(e: Edge, own: Option[NodeId]): Option[Edge] =
+    if (EdgeKind.States.contains(e.kind)) own.filter(_ => e.target != NoState).map(c => e.copy(target = stateId(c, e.target))) else Some(e)
 
   // Reads a file that declares one thing: the file's first line is the declaration's head, and any other line at its level starts another.
   private def declared[D <: Declaration](

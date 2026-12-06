@@ -1,7 +1,8 @@
 package wiremap.model
 
 /**
-  * Made-up contexts for the tests, each in canonical form: a shop's order, the stock it reserves, the payment it captures and a wallet.
+  * Made-up contexts for the tests, each in canonical form and as `skills/wiremap/format.md` shows them: a shop's order, the stock it
+  * reserves, the payment it captures and a wallet.
   */
 object ContextExamples {
 
@@ -22,27 +23,42 @@ object ContextExamples {
       |    state shipped as Shipped
       |  }
       |  command cancel-order as CancelOrder {
+      |    in created
+      |    in paid
       |    emit order-cancelled
       |  }
       |  command pay-order as PayOrder {
+      |    in created
       |    emit order-paid
       |  }
       |  command place-order as PlaceOrder {
+      |    in none
       |    emit order-placed
       |  }
       |  command ship-order as ShipOrder {
+      |    in paid
       |    emit order-shipped
       |  }
       |  event order-cancelled as OrderCancelled {
+      |    from created
+      |    from paid
+      |    to cancelled
       |    trigger release-stock
       |  }
       |  event order-paid as OrderPaid {
+      |    from created
+      |    to paid
       |    create capture-payment
       |  }
       |  event order-placed as OrderPlaced {
+      |    from none
+      |    to created
       |    trigger reserve-stock
       |  }
-      |  event order-shipped as OrderShipped
+      |  event order-shipped as OrderShipped {
+      |    from paid
+      |    to shipped
+      |  }
       |}
       |""".stripMargin
 

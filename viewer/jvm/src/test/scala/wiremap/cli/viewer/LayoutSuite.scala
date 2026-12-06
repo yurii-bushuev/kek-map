@@ -1,6 +1,6 @@
 package wiremap.cli.viewer
 
-import wiremap.model.{EdgeKind, Model, NodeId, NodeKind}
+import wiremap.model.{ContextModel, Contexts, EdgeKind, Model, NodeId, NodeKind}
 
 class LayoutSuite extends munit.FunSuite {
 
@@ -82,6 +82,38 @@ class LayoutSuite extends munit.FunSuite {
     test(s"the $name model meets every constraint in the ${mode.toString.toLowerCase} layout") {
       assertEquals(violations(Layout.compute(Models.model(text), mode)), Nil)
     }
+
+  // The layout of the Processes tab: the groups that hold a state are bands, as the page's data makes them.
+  private def processes(contexts: ContextModel, mode: Mode, banded: Boolean = true): Layout = {
+    val model  = Contexts.toModel(contexts)
+    val states = model.nodes.filter(_.kind == NodeKind.State).map(_.id).toSet
+    val bands  = model.groups.filter(g => g.members.exists(m => states(m.node))).map(_.id).toSet
+    Layout.compute(model, mode, bands = if (banded) bands else Set.empty)
+  }
+
+  List("shop's" -> Models.processes, "pilot's" -> Models.pilot).foreach { (whose, contexts) =>
+    Mode.values.foreach { mode =>
+      test(s"the $whose contexts meet every constraint in the ${mode.toString.toLowerCase} layout of the Processes tab") {
+        assertEquals(violations(processes(contexts, mode)), Nil)
+      }
+    }
+  }
+
+  test("a band keeps the states of an aggregate along the top of their context, where without one they sit among its commands and events") {
+    // Whether every state of the context `order` lies above each of its commands and events.
+    def alongTheTop(layout: Layout): Boolean = layout.regions.find(_.group.value == "order") match {
+      case Some(region) =>
+        val nodes  = layout.nodes.filter(n => region.nodes(n.id))
+        val states = nodes.filter(_.kind == NodeKind.State)
+        val rest   = nodes.filter(n => n.kind == NodeKind.Command || n.kind == NodeKind.Event)
+        states.nonEmpty && rest.nonEmpty && states.forall(s => rest.forall(n => n.center.y > s.center.y))
+      case None         => false
+    }
+    assert(alongTheTop(processes(Models.processes, Mode.Wide)))
+    assert(!alongTheTop(processes(Models.processes, Mode.Wide, banded = false)))
+    // On a phone the band changes nothing: the flow runs downwards, and the states follow what enters them.
+    assertEquals(processes(Models.processes, Mode.Narrow), processes(Models.processes, Mode.Narrow, banded = false))
+  }
 
   test("edges run close to straight: on average no more than half as long again as the distance between their ends") {
     for {

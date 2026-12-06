@@ -170,6 +170,114 @@ class ContextValidatorSuite extends munit.FunSuite {
     )
   }
 
+  test("an `in`, a `from` or a `to` names a state of its own aggregate, or `none`, and an event moves it to one state") {
+    val shop  =
+      """context order as Order {
+        |  aggregate order as Order {
+        |    state created as Created
+        |    state paid as Paid
+        |  }
+        |  command place-order as PlaceOrder {
+        |    in none
+        |    in missing
+        |    emit order-placed
+        |  }
+        |  event order-placed as OrderPlaced {
+        |    from none
+        |    from order
+        |    to created
+        |    to paid
+        |  }
+        |}
+        |""".stripMargin
+    assertEquals(
+      problems(build(List((order, shop)))),
+      List(
+        s"$order:8: undeclared state `missing`",
+        s"$order:13: `order` is a context, not a state of the context's aggregate",
+        s"$order:15: `order-placed` already moves the aggregate to a state on line 14: an event has one `to` line"
+      )
+    )
+    // An id the contexts share declares no state, even in the context that names it.
+    assertEquals(
+      problems(
+        build(
+          List(
+            (
+              order,
+              """context order as Order {
+                |  aggregate order as Order {
+                |    state created as Created
+                |  }
+                |  command c as C {
+                |    in c
+                |    emit e
+                |  }
+                |  event e as E {
+                |    from e
+                |    to created
+                |  }
+                |}
+                |""".stripMargin
+            )
+          )
+        )
+      ),
+      List(
+        s"$order:6: `c` is a command of the context `order`, not a state of the context's aggregate",
+        s"$order:10: `e` is an event of the context `order`, not a state of the context's aggregate"
+      )
+    )
+    // No state is called `none`, and an edge that names a state is listed once like any other.
+    assertEquals(
+      problems(
+        build(
+          List(
+            (
+              order,
+              """context order as Order {
+                |  aggregate order as Order {
+                |    state none as None
+                |    state created as Created
+                |  }
+                |  command c as C {
+                |    in created
+                |    in created
+                |    in none
+                |    emit e
+                |  }
+                |  event e as E
+                |}
+                |""".stripMargin
+            )
+          )
+        )
+      ),
+      List(
+        s"$order:3: `none` names the absence of a state, so no state has it as its id",
+        s"$order:8: `c` already has an in edge to `created` on line 7"
+      )
+    )
+    // Whether a command's `in` lines and its events' `from` lines agree, and whether a state is ever entered, is left to the files' author.
+    val loose =
+      """context order as Order {
+        |  aggregate order as Order {
+        |    state created as Created
+        |    state paid as Paid
+        |  }
+        |  command pay-order as PayOrder {
+        |    in paid
+        |    emit order-paid
+        |  }
+        |  event order-paid as OrderPaid {
+        |    from created
+        |    to paid
+        |  }
+        |}
+        |""".stripMargin
+    assertEquals(problems(build(List((order, loose)))), Nil)
+  }
+
   test("an event is emitted, a job is created, and a command of an external is called") {
     assertEquals(
       problems(

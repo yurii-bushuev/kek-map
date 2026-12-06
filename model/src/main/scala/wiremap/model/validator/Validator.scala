@@ -68,10 +68,10 @@ final private[model] class Validator(model: Model, evidence: Evidence, contains:
 
   // An edge of the model file reaches none of the kinds of the contexts, which no edge of the model file has as its kind either.
   private def fits(kind: EdgeKind, target: NodeKind): Boolean = kind match {
-    case EdgeKind.Call                                      => target == NodeKind.Service || target == NodeKind.External
-    case EdgeKind.Read | EdgeKind.Write                     => target == NodeKind.Store
-    case EdgeKind.Publish | EdgeKind.Consume                => target == NodeKind.Channel
-    case EdgeKind.Emit | EdgeKind.Trigger | EdgeKind.Create => false
+    case EdgeKind.Call                                                                                  => target == NodeKind.Service || target == NodeKind.External
+    case EdgeKind.Read | EdgeKind.Write                                                                 => target == NodeKind.Store
+    case EdgeKind.Publish | EdgeKind.Consume                                                            => target == NodeKind.Channel
+    case EdgeKind.Emit | EdgeKind.Trigger | EdgeKind.Create | EdgeKind.In | EdgeKind.From | EdgeKind.To => false
   }
 
   private def edgeProblems: List[Problem] = {

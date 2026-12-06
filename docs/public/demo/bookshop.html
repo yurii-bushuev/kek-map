@@ -44,7 +44,7 @@ try {
   --k-channel: #31d3bd;
   --k-external: #ff7a90;
   --k-actor: #c38bff;
-  --k-aggregate: #b197fc; --k-command: #4dabf7; --k-event: #ffa94d;
+  --k-aggregate: #b197fc; --k-command: #4dabf7; --k-event: #ffa94d; --k-state: #69db7c;
   --add: #5ee38a; --del: #ff6b6b; --mod: #ff9b42; --warn: #ffd43b;
   --g0: #e8a76b; --g1: #7fcf9f; --g2: #86b4f0; --g3: #d99be0;
   --glow-a: .55;
@@ -56,7 +56,7 @@ try {
     --bg: #f5f6fa; --bg-2: #eef0f6; --surface: #ffffff; --surface-2: #f1f3f8; --surface-3: #e8ebf3;
     --line: #e3e6ee; --line-2: #d3d8e3; --fg: #131722; --fg-2: #3a4152; --muted: #626b80; --faint: #a3abbd;
     --edge: #848da0; --edge-2: #6f7890; --dot: #e1e4ec; --node-bg: #ffffff; --node-bg-2: #f7f8fc; --node-mix: 60%; --node-mix-with: var(--edge);
-    --k-service: #4b5fe0; --k-job: #6a8a12; --k-store: #b97a10; --k-channel: #0c9884; --k-external: #d6405c; --k-actor: #8d45dc; --k-aggregate: #6741d9; --k-command: #1971c2; --k-event: #d9480f;
+    --k-service: #4b5fe0; --k-job: #6a8a12; --k-store: #b97a10; --k-channel: #0c9884; --k-external: #d6405c; --k-actor: #8d45dc; --k-aggregate: #6741d9; --k-command: #1971c2; --k-event: #d9480f; --k-state: #2f9e44;
     --add: #17a052; --del: #d93d3d; --mod: #d8670c; --warn: #b88a00;
     --g0: #b9651c; --g1: #23864f; --g2: #2d6cc2; --g3: #a23fae;
     --glow-a: .28; --shadow: 0 1px 2px rgba(20,25,40,.06), 0 6px 18px rgba(20,25,40,.07);
@@ -67,7 +67,7 @@ try {
   --bg: #f5f6fa; --bg-2: #eef0f6; --surface: #ffffff; --surface-2: #f1f3f8; --surface-3: #e8ebf3;
   --line: #e3e6ee; --line-2: #d3d8e3; --fg: #131722; --fg-2: #3a4152; --muted: #626b80; --faint: #a3abbd;
   --edge: #848da0; --edge-2: #6f7890; --dot: #e1e4ec; --node-bg: #ffffff; --node-bg-2: #f7f8fc; --node-mix: 60%; --node-mix-with: var(--edge);
-  --k-service: #4b5fe0; --k-job: #6a8a12; --k-store: #b97a10; --k-channel: #0c9884; --k-external: #d6405c; --k-actor: #8d45dc; --k-aggregate: #6741d9; --k-command: #1971c2; --k-event: #d9480f;
+  --k-service: #4b5fe0; --k-job: #6a8a12; --k-store: #b97a10; --k-channel: #0c9884; --k-external: #d6405c; --k-actor: #8d45dc; --k-aggregate: #6741d9; --k-command: #1971c2; --k-event: #d9480f; --k-state: #2f9e44;
   --add: #17a052; --del: #d93d3d; --mod: #d8670c; --warn: #b88a00;
   --g0: #b9651c; --g1: #23864f; --g2: #2d6cc2; --g3: #a23fae;
   --glow-a: .28; --shadow: 0 1px 2px rgba(20,25,40,.06), 0 6px 18px rgba(20,25,40,.07);
@@ -223,7 +223,7 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 #g text { font-family: Geist, ui-sans-serif, system-ui, sans-serif; fill: var(--fg); pointer-events: none; }
 .k-service { --c: var(--k-service); } .k-job { --c: var(--k-job); } .k-store { --c: var(--k-store); } .k-channel { --c: var(--k-channel); }
 .k-external { --c: var(--k-external); } .k-actor { --c: var(--k-actor); }
-.k-aggregate { --c: var(--k-aggregate); } .k-command { --c: var(--k-command); } .k-event { --c: var(--k-event); }
+.k-aggregate { --c: var(--k-aggregate); } .k-command { --c: var(--k-command); } .k-event { --c: var(--k-event); } .k-state { --c: var(--k-state); }
 .node { cursor: pointer; transition: opacity .3s; outline: none; }
 .node .shape { fill: var(--node-bg); stroke: color-mix(in srgb, var(--c) var(--node-mix), var(--node-mix-with)); stroke-width: 1.2; transition: stroke .25s, fill .25s; }
 .node .shape2 { fill: var(--node-bg-2); stroke: color-mix(in srgb, var(--c) var(--node-mix), var(--node-mix-with)); stroke-width: 1.2; transition: stroke .25s; }
@@ -263,6 +263,11 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .edge.lit .glow { opacity: calc(var(--glow-a) * .7); }
 .edge.planned .line { stroke-dasharray: 1.5 2.5; }
 .edge.planned { opacity: .7; }
+/* an `in` or a `from` edge says where a command or an event applies: drawn back to that state, in grey, dashed, with a smaller head */
+.edge.k-in .line, .edge.k-from .line { stroke: var(--edge-2); stroke-width: 1.2; stroke-dasharray: 4 3; }
+.edge.k-in .head, .edge.k-from .head { fill: var(--edge-2); }
+.edge.k-in.lit .line, .edge.k-from.lit .line { stroke: var(--c); stroke-width: 1.6; }
+.edge.k-in.lit .head, .edge.k-from.lit .head { fill: var(--c); }
 .pipe .line, .legend .lgflow { stroke-dasharray: 8 4; animation: flow 1.1s linear infinite; } /* the moving dashes are what marks a channel edge */
 .pipe.planned .line { stroke-dasharray: 1.5 2.5; }
 .pipe.both .line { animation: none; } /* a publish and a consume on one line: messages travel both ways */
@@ -278,6 +283,8 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .group.clickable { cursor: pointer; }
 .group.clickable .gname { font-size: 11px; }
 .group.external .gbox { stroke-dasharray: 4 3; }
+/* the states of a context's aggregate, in a region of their own that no panel tells about: its name is less prominent than a context's */
+.group.aggregate .gname { opacity: .8; }
 svg.dim .group.clickable:not(.glit) { opacity: .5; } /* with one picked on the Processes tab, the others step back */
 
 /* what the head removed is drawn only on the Change tab */
@@ -407,7 +414,7 @@ svg.dim .edge.lit { opacity: 1; }
 <script type="module">
 "use strict";
 // The version of the page's data, which a link carries with the wiremap that made it.
-const FORMAT = 2;
+const FORMAT = 3;
 // A page that wiremap writes holds its data. The viewer the docs site hosts holds none: it reads the data from the link's fragment,
 // `#<data>` then `~<route>`, which the browser never sends to a server, and the route keeps the data in front of it.
 const EMBEDDED = {"box":{"h":[1164,459.2],"v":[360,849.1],"hc":[1164,459.2],"vc":[360,849.1]},"nodes":[{"id":"orders","kind":"service","name":null,"tech":"go","presence":"built","anchors":[{"file":"deploy/compose.yaml","snippet":"orders:"}],"techAnchors":[{"file":"services/orders/go.mod","snippet":"go 1.23"}],"h":{"x":404,"y":170,"hw":68},"v":{"x":175.6,"y":304.4,"hw":16},"hc":{"x":404,"y":170,"hw":68},"vc":{"x":175.6,"y":304.4,"hw":16},"ch":null},{"id":"shipping","kind":"service","name":null,"tech":"java","presence":"built","anchors":[{"file":"deploy/compose.yaml","snippet":"shipping:"}],"techAnchors":[{"file":"services/shipping/pom.xml","snippet":"\u003cmaven.compiler.release\u003e21\u003c/maven.compiler.release\u003e"}],"h":{"x":864,"y":272,"hw":68},"v":{"x":87.2,"y":660.4,"hw":16},"hc":{"x":864,"y":272,"hw":68},"vc":{"x":87.2,"y":660.4,"hw":16},"ch":"add"},{"id":"web","kind":"service","name":null,"tech":"typescript","presence":"built","anchors":[{"file":"deploy/compose.yaml","snippet":"web:"}],"techAnchors":[{"file":"web/package.json","snippet":"\"typescript\": \"^5.6.0\""}],"h":{"x":208,"y":170,"hw":68},"v":{"x":266.5,"y":169.2,"hw":16},"hc":{"x":208,"y":170,"hw":68},"vc":{"x":266.5,"y":169.2,"hw":16},"ch":null},{"id":"sales-report","kind":"job","name":null,"tech":"sql","presence":"built","anchors":[{"file":"deploy/scheduled-queries.yaml","snippet":"- name: sales-report"}],"techAnchors":[{"file":"deploy/scheduled-queries.yaml","snippet":"query: sql/sales-report.sql"}],"h":{"x":404,"y":43,"hw":68},"v":{"x":207.4,"y":36,"hw":16},"hc":{"x":404,"y":43,"hw":68},"vc":{"x":207.4,"y":36,"hw":16},"ch":null},{"id":"orders-db","kind":"store","name":null,"tech":"postgres","presence":"built","anchors":[{"file":"deploy/compose.yaml","snippet":"orders-db:"}],"techAnchors":[{"file":"deploy/compose.yaml","snippet":"image: postgres:17"}],"h":{"x":642.7,"y":134,"hw":60},"v":{"x":244.5,"y":304.4,"hw":17},"hc":{"x":642.7,"y":134,"hw":60},"vc":{"x":244.5,"y":304.4,"hw":17},"ch":null},{"id":"order-placed","kind":"channel","name":null,"tech":"kafka","presence":"built","anchors":[{"file":"deploy/topics.yaml","snippet":"- name: order-placed"}],"techAnchors":[{"file":"deploy/compose.yaml","snippet":"image: apache/kafka:3.9.0"}],"h":{"x":642.7,"y":301,"hw":9},"v":{"x":147.7,"y":562.8,"hw":7.5},"hc":{"x":642.7,"y":301,"hw":9},"vc":{"x":147.7,"y":562.8,"hw":7.5},"ch":"add"},{"id":"carrier","kind":"external","name":null,"tech":null,"presence":"outside","anchors":[],"techAnchors":[],"h":{"x":1072,"y":272,"hw":68},"v":{"x":88,"y":792,"hw":16},"hc":{"x":1072,"y":272,"hw":68},"vc":{"x":88,"y":792,"hw":16},"ch":"add"},{"id":"payment-provider","kind":"external","name":null,"tech":null,"presence":"outside","anchors":[],"techAnchors":[],"h":{"x":642.7,"y":416.2,"hw":79},"v":{"x":210.8,"y":441.2,"hw":16},"hc":{"x":642.7,"y":416.2,"hw":79},"vc":{"x":210.8,"y":441.2,"hw":16},"ch":null},{"id":"user","kind":"actor","name":null,"tech":null,"presence":"built","anchors":[],"techAnchors":[],"h":{"x":46,"y":170,"hw":22},"v":{"x":277.2,"y":36,"hw":16},"hc":{"x":46,"y":170,"hw":22},"vc":{"x":277.2,"y":36,"hw":16},"ch":null}],"edges":[{"id":"orders call payment-provider","src":"orders","kind":"call","tgt":"payment-provider","planned":false,"via":null,"anchors":[{"file":"services/orders/payment.go","snippet":"client := payments.NewClient(cfg.PaymentProviderURL)"},{"file":"deploy/orders.env","snippet":"PAYMENT_PROVIDER_URL=https://api.payments.example.com/v2"}],"breaks":[],"h":{"d":"M472,180 L486,180 C511.8,180 511.8,416.2 537.7,416.2 L563.7,416.2","head":"M563.7,416.2 L553.2,421.3 L553.2,411.1 Z"},"v":{"d":"M180.6,351.9 L180.6,375.9 C180.6,393.5 210.8,393.5 210.8,411.2 L210.8,425.2","head":"M210.8,425.2 L205.7,414.7 L215.9,414.7 Z"},"hc":{"d":"M472,180 L486,180 C511.8,180 511.8,416.2 537.7,416.2 L563.7,416.2","head":"M563.7,416.2 L553.2,421.3 L553.2,411.1 Z"},"vc":{"d":"M180.6,351.9 L180.6,375.9 C180.6,393.5 210.8,393.5 210.8,411.2 L210.8,425.2","head":"M210.8,425.2 L205.7,414.7 L215.9,414.7 Z"},"ch":null},{"id":"orders write orders-db","src":"orders","kind":"write","tgt":"orders-db","planned":false,"via":null,"anchors":[{"file":"services/orders/store.go","snippet":"db, err := sql.Open(\"pgx\", cfg.DatabaseURL)"},{"file":"deploy/orders.env","snippet":"DATABASE_URL=postgres://orders-db:5432/orders"}],"breaks":[],"h":{"d":"M472,160 L486,160 C511.8,160 511.8,140.5 537.7,140.5 L582.7,140.5","head":"M582.7,140.5 L572.2,145.6 L572.2,135.4 Z"},"v":{"d":"M193.6,304.4 L225.5,304.4","head":"M225.5,304.4 L215,309.5 L215,299.3 Z"},"hc":{"d":"M472,160 L486,160 C511.8,160 511.8,140.5 537.7,140.5 L582.7,140.5","head":"M582.7,140.5 L572.2,145.6 L572.2,135.4 Z"},"vc":{"d":"M193.6,304.4 L225.5,304.4","head":"M225.5,304.4 L215,309.5 L215,299.3 Z"},"ch":null},{"id":"orders publish order-placed","src":"orders","kind":"publish","tgt":"order-placed","planned":false,"via":null,"anchors":[{"file":"services/orders/events.go","snippet":"Topic: \"order-placed\","}],"breaks":[],"h":{"d":"M472,170 L486,170 C511.8,170 511.8,301 537.7,301 L632.2,301","head":"M632.2,301 L621.7,306.1 L621.7,295.9 Z"},"v":{"d":"M170.6,351.9 L170.6,375.9 C170.6,388.5 144.1,388.5 144.1,411.2 L144.1,492.3 C144.1,507.5 147.7,507.5 147.7,522.8 L147.7,553.8","head":"M147.7,553.8 L142.6,543.3 L152.8,543.3 Z"},"hc":{"d":"M472,170 L486,170 C511.8,170 511.8,301 537.7,301 L632.2,301","head":"M632.2,301 L621.7,306.1 L621.7,295.9 Z"},"vc":{"d":"M170.6,351.9 L170.6,375.9 C170.6,388.5 144.1,388.5 144.1,411.2 L144.1,492.3 C144.1,507.5 147.7,507.5 147.7,522.8 L147.7,553.8","head":"M147.7,553.8 L142.6,543.3 L152.8,543.3 Z"},"ch":"add"},{"id":"shipping call carrier","src":"shipping","kind":"call","tgt":"carrier","planned":false,"via":null,"anchors":[{"file":"services/shipping/src/main/java/bookshop/shipping/CarrierClient.java","snippet":"URI.create(config.carrierUrl())"},{"file":"deploy/shipping.env","snippet":"CARRIER_URL=https://api.carrier.example.com"}],"breaks":[],"h":{"d":"M932,272 L1004,272","head":"M1004,272 L993.5,277.1 L993.5,266.9 Z"},"v":{"d":"M87.2,707.9 L87.2,731.9 C87.2,747 88,747 88,762 L88,776","head":"M88,776 L82.9,765.5 L93.1,765.5 Z"},"hc":{"d":"M932,272 L1004,272","head":"M1004,272 L993.5,277.1 L993.5,266.9 Z"},"vc":{"d":"M87.2,707.9 L87.2,731.9 C87.2,747 88,747 88,762 L88,776","head":"M88,776 L82.9,765.5 L93.1,765.5 Z"},"ch":"add"},{"id":"shipping consume order-placed","src":"shipping","kind":"consume","tgt":"order-placed","planned":false,"via":null,"anchors":[{"file":"services/shipping/src/main/java/bookshop/shipping/OrderListener.java","snippet":"@KafkaListener(topics = \"order-placed\")"}],"breaks":[],"h":{"d":"M653.2,301 L747.7,301 C764.9,301 764.9,272 782,272 L796,272","head":"M796,272 L785.5,277.1 L785.5,266.9 Z"},"v":{"d":"M147.7,571.8 L147.7,591.3 C147.7,610.9 87.2,610.9 87.2,630.4 L87.2,644.4","head":"M87.2,644.4 L82.1,633.9 L92.3,633.9 Z"},"hc":{"d":"M653.2,301 L747.7,301 C764.9,301 764.9,272 782,272 L796,272","head":"M796,272 L785.5,277.1 L785.5,266.9 Z"},"vc":{"d":"M147.7,571.8 L147.7,591.3 C147.7,610.9 87.2,610.9 87.2,630.4 L87.2,644.4","head":"M87.2,644.4 L82.1,633.9 L92.3,633.9 Z"},"ch":"add"},{"id":"web call orders","src":"web","kind":"call","tgt":"orders","planned":false,"via":null,"anchors":[{"file":"web/src/api/orders.ts","snippet":"const ordersUrl = process.env.ORDERS_URL ?? \"http://orders:8080\";"}],"breaks":[],"h":{"d":"M276,170 L336,170","head":"M336,170 L325.5,175.1 L325.5,164.9 Z"},"v":{"d":"M266.5,216.8 L266.5,230.8 C266.5,252.6 175.6,252.6 175.6,274.4 L175.6,288.4","head":"M175.6,288.4 L170.5,277.9 L180.7,277.9 Z"},"hc":{"d":"M276,170 L336,170","head":"M336,170 L325.5,175.1 L325.5,164.9 Z"},"vc":{"d":"M266.5,216.8 L266.5,230.8 C266.5,252.6 175.6,252.6 175.6,274.4 L175.6,288.4","head":"M175.6,288.4 L170.5,277.9 L180.7,277.9 Z"},"ch":null},{"id":"sales-report read orders-db","src":"sales-report","kind":"read","tgt":"orders-db","planned":false,"via":null,"anchors":[{"file":"sql/sales-report.sql","snippet":"FROM orders"}],"breaks":[],"h":{"d":"M472,43 L486,43 C511.8,43 511.8,127.5 537.7,127.5 L582.7,127.5","head":"M582.7,127.5 L572.2,132.6 L572.2,122.4 Z"},"v":{"d":"M207.4,83.5 L207.4,97.5 C207.4,113.4 218.9,113.4 218.9,129.2 L218.9,230.8 C218.9,252.6 244.5,252.6 244.5,274.4 L244.5,288.4","head":"M244.5,288.4 L239.4,277.9 L249.6,277.9 Z"},"hc":{"d":"M472,43 L486,43 C511.8,43 511.8,127.5 537.7,127.5 L582.7,127.5","head":"M582.7,127.5 L572.2,132.6 L572.2,122.4 Z"},"vc":{"d":"M207.4,83.5 L207.4,97.5 C207.4,113.4 218.9,113.4 218.9,129.2 L218.9,230.8 C218.9,252.6 244.5,252.6 244.5,274.4 L244.5,288.4","head":"M244.5,288.4 L239.4,277.9 L249.6,277.9 Z"},"ch":null},{"id":"user call web","src":"user","kind":"call","tgt":"web","planned":false,"via":null,"anchors":[{"file":"deploy/ingress.yaml","snippet":"service: web"}],"breaks":[],"h":{"d":"M68,170 L140,170","head":"M140,170 L129.5,175.1 L129.5,164.9 Z"},"v":{"d":"M277.2,73.1 L277.2,97.5 C277.2,113.4 266.5,113.4 266.5,129.2 L266.5,153.2","head":"M266.5,153.2 L261.4,142.7 L271.6,142.7 Z"},"hc":{"d":"M68,170 L140,170","head":"M140,170 L129.5,175.1 L129.5,164.9 Z"},"vc":{"d":"M277.2,73.1 L277.2,97.5 C277.2,113.4 266.5,113.4 266.5,129.2 L266.5,153.2","head":"M266.5,153.2 L261.4,142.7 L271.6,142.7 Z"},"ch":null}],"groups":[{"id":"checkout","members":["orders","orders-db","web"],"groups":[],"nodes":["orders","orders-db","web"],"anchors":[{"file":"docs/teams.md","snippet":"The checkout team runs web, orders and orders-db."}],"memberAnchors":[],"h":{"box":[128,94,605.7,113],"name":[140,122]},"v":{"box":[143.7,143.2,166.4,218.7],"name":[153.7,163.2]},"hc":{"box":[128,94,605.7,113],"name":[140,122]},"vc":{"box":[143.7,143.2,166.4,218.7],"name":[153.7,163.2]},"ch":null},{"id":"fulfilment","members":["order-placed","shipping"],"groups":[],"nodes":["order-placed","shipping"],"anchors":[{"file":"docs/teams.md","snippet":"The fulfilment team runs shipping and the order-placed topic."}],"memberAnchors":[],"h":{"box":[551.7,235,392.3,130.2],"name":[563.7,263]},"v":{"box":[49.9,536.8,209.6,181.1],"name":[59.9,556.8]},"hc":{"box":[551.7,235,392.3,130.2],"name":[563.7,263]},"vc":{"box":[49.9,536.8,209.6,181.1],"name":[59.9,556.8]},"ch":"add"}],"change":{"rules":{"added":[],"removed":[]}}};
@@ -443,7 +450,7 @@ async function linked(text) {
 // Anyone can make a link, so the page takes only data of the shape wiremap writes, whose words (kinds, presences, changes) are the
 // format's own: the page writes those into its HTML as they are.
 const WORDS = {
-  kind: ["actor", "service", "job", "store", "channel", "external", "aggregate", "command", "event", "context", "call", "read", "write", "publish", "consume", "emit", "trigger", "create"],
+  kind: ["actor", "service", "job", "store", "channel", "external", "aggregate", "command", "event", "state", "context", "call", "read", "write", "publish", "consume", "emit", "trigger", "create", "in", "from", "to"],
   presence: ["built", "outside", "planned"], ch: [null, "add", "del", "mod"],
 };
 function valid(page) {
@@ -465,14 +472,14 @@ function valid(page) {
     && list(page.edges, e => ids.has(e.src) && ids.has(e.tgt) && strs(e.breaks) && anchors(e.anchors))
     && list(page.groups, g => strs(g.members) && strs(g.groups) && strs(g.nodes) && anchors(g.anchors)
       && Array.isArray(g.memberAnchors) && g.memberAnchors.every(m => Array.isArray(m) && m.length === 2 && typeof m[0] === "string" && anchors(m[1])));
-  // The Processes tab's nodes, edges and groups, which have no anchors. A node says what the page tells of it: a description, an
-  // aggregate's states, a job's service and delay. A group is a context or an external.
+  // The Processes tab's nodes, edges and groups, which have no anchors. A node says what the page tells of it: a description, a job's
+  // service and delay. A group is a context, the states of a context's aggregate, or an external.
   const text = x => x === undefined || typeof x === "string";
   const members = xs => Array.isArray(xs) && xs.every(m => Array.isArray(m) && m.length === 2 && typeof m[0] === "string" && anchors(m[1]));
   const p = page.processes;
   const own = new Set(obj(p) && Array.isArray(p.nodes) ? p.nodes.map(n => obj(n) && n.id) : []);
   const processes = p === undefined || obj(p) && Array.isArray(p.nodes) && Array.isArray(p.edges) && Array.isArray(p.groups)
-    && list(p.nodes, n => text(n.doc) && text(n.service) && text(n.after) && (n.states === undefined || list(n.states, s => typeof s.name === "string")))
+    && list(p.nodes, n => text(n.doc) && text(n.service) && text(n.after))
     && list(p.edges, e => own.has(e.src) && own.has(e.tgt) && strs(e.breaks) && anchors(e.anchors))
     && list(p.groups, g => strs(g.members) && strs(g.groups) && strs(g.nodes) && anchors(g.anchors) && text(g.doc) && members(g.memberAnchors));
   return architecture && processes;
@@ -487,7 +494,7 @@ for (const g of [...D.groups, ...(D.processes ? D.processes.groups : [])]) g.mem
 // alone.
 const live = x => !x || x.ch !== "del";
 // The contexts of the Processes tab, and whether what is drawn is them: they have nodes, edges and groups of their own, where a group
-// is a context or an external.
+// is a context, the states of a context's aggregate, or an external.
 const PROC = D.processes || null;
 const isProc = model => model === PROC;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -496,13 +503,16 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;",
 const $ = s => document.querySelector(s);
 const KINDS = ["actor", "service", "job", "store", "channel", "external"];
 // The kinds the Processes tab draws, which the Map never does; `job` is of both.
-const PROCESS_KINDS = ["aggregate", "command", "event", "job"];
-const PROCESS_PLURAL = { aggregate: "aggregates", command: "commands", event: "events", job: "jobs" };
+const PROCESS_KINDS = ["aggregate", "command", "event", "state", "job"];
+const PROCESS_PLURAL = { aggregate: "aggregates", command: "commands", event: "events", state: "states", job: "jobs" };
 const PLURAL = { service: "services", job: "jobs", store: "stores", channel: "channels", external: "externals", actor: "actors" };
 // A channel edge, which only a publish or a consume is: the Change tab may put a removed call back on a node that became a channel.
 const isPipe = e => e.kind === "publish" || e.kind === "consume";
-const verbIn = e => ({ call: "called by", read: "read by", write: "written by", publish: "published by", consume: "consumed by", emit: "emitted by", trigger: "triggered by", create: "created by" })[e.kind];
-const verbOut = e => ({ call: "calls", read: "reads", write: "writes", publish: "publishes", consume: "consumes", emit: "emits", trigger: "triggers", create: "creates" })[e.kind];
+// The edges of the processes that name a state: the two first are drawn back from the command or the event to that state.
+const STATE_EDGES = new Set(["in", "from", "to"]);
+const BACK_EDGES = new Set(["in", "from"]);
+const verbIn = e => ({ call: "called by", read: "read by", write: "written by", publish: "published by", consume: "consumed by", emit: "emitted by", trigger: "triggered by", create: "created by", in: "applied in by", from: "applied to by", to: "moved to by" })[e.kind];
+const verbOut = e => ({ call: "calls", read: "reads", write: "writes", publish: "publishes", consume: "consumes", emit: "emits", trigger: "triggers", create: "creates", in: "applies in", from: "applies to", to: "moves to" })[e.kind];
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 // The warning sign, drawn on the map at the middle of an edge that breaks a rule, and in the panel and the legend.
 const WARN = '<path class="tri" d="M0,-6.6 L6.4,5 H-6.4 Z"/><path class="bang" d="M0,-2.6 V0.9 M0,3 V3.1"/>';
@@ -519,6 +529,7 @@ const ICON = {
   aggregate: '<g class="ico"><rect x="-6" y="-4.5" width="12" height="9" rx="2"/><rect x="-3" y="-1.6" width="6" height="3.2" rx="1"/></g>',
   command: '<g class="ico"><path d="M-3.2,-5.2 L3.6,0 L-3.2,5.2"/></g>',
   event: '<g class="ico"><path d="M1.2,-6.4 L-2.4,-1 L0.8,-0.4 L-1.2,6.4 L2.6,0.6 L-0.6,0 Z"/></g>',
+  state: '<g class="ico"><circle cx="0" cy="0" r="5.8"/><circle cx="0" cy="0" r="2" class="icof"/></g>',
 };
 const iconSvg = (kind, size = 18) => `<svg width="${size}" height="${size}" viewBox="-8 -8 16 16" class="k-${kind}" style="overflow:visible"><g class="node">${ICON[kind]}</g></svg>`;
 
@@ -574,8 +585,8 @@ function use(model) {
   BROKEN = M.edges.filter(e => e.breaks.length && live(e));
   PROBLEMS = BROKEN.reduce((n, e) => n + e.breaks.length, 0);
   // Each group that the layout drawn places: those of the head's layout, and on the Processes tab those of the contexts, which no
-  // Change tab's layout places.
-  groupColor = new Map(M.groups.filter(g => g.h || !g.hc).map((g, i) => [g.id, `var(--g${i % 4})`]));
+  // Change tab's layout places. The states of an aggregate are drawn in the aggregate's colour, not in one of the palette.
+  groupColor = new Map(M.groups.filter(g => (g.h || !g.hc) && g.kind !== "aggregate").map((g, i) => [g.id, `var(--g${i % 4})`]));
   $("#pill").textContent = `${plural(Head.nodes.length, "node")} · ${plural(Head.edges.length, "edge")}`;
 }
 use(D);
@@ -607,12 +618,14 @@ function build() {
   for (const gr of M.groups) {
     const r = gr[K];
     if (!r) continue;
-    const g = el("g", { class: `group${gr.kind ? " clickable" : ""}${gr.kind === "external" ? " external" : ""}`, "data-id": gr.id }, gG);
-    g.style.setProperty("--gc", groupColor.get(gr.id));
+    // On the Processes tab a group is a context or an external, whose description shows on hover and whose panel opens on a click, or
+    // the states of a context's aggregate, which only frame what they hold.
+    const picked = gr.kind && gr.kind !== "aggregate";
+    const g = el("g", { class: `group${picked ? " clickable" : ""}${gr.kind === "external" ? " external" : ""}${gr.kind === "aggregate" ? " aggregate" : ""}`, "data-id": gr.id }, gG);
+    g.style.setProperty("--gc", gr.kind === "aggregate" ? "var(--k-aggregate)" : groupColor.get(gr.id));
     el("rect", { class: "gbox", x: r.box[0], y: r.box[1], width: r.box[2], height: r.box[3], rx: O === "h" ? 18 : 14 }, g);
     const t = el("text", { class: "gname", x: r.name[0], y: r.name[1] }, g); t.textContent = gr.id;
-    // On the Processes tab a group is a context or an external, whose description shows on hover and whose panel opens on a click.
-    if (gr.kind) {
+    if (picked) {
       if (gr.doc) el("title", {}, g).textContent = gr.doc;
       g.addEventListener("click", ev => { ev.stopPropagation(); if (view.clickGroup) view.clickGroup(gr); });
     }
@@ -629,7 +642,7 @@ function build() {
     g.style.setProperty("--c", `var(--k-${pipe ? "channel" : tk})`);
     el("path", { class: "glow", d: geo.d }, g);
     const line = el("path", { class: "line", d: geo.d }, g);
-    const head = el("path", { class: "head", d: geo.head }, g);
+    const head = el("path", { class: "head", d: BACK_EDGES.has(e.kind) ? smallHead(geo.head) : geo.head }, g);
     el("path", { class: "hit", d: geo.d }, g);
     const mark = broken ? warnMark(line, g) : null;
     const tip = el("title", {}, g); tip.textContent = edgeTip(e);
@@ -679,6 +692,16 @@ function warnMark(line, g) {
 }
 const edgeTip = e => `${shown(N.get(e.src))} ${verbOut(e)} ${shown(drawnNode(e.tgt))}${e.via ? ` via ${e.via}` : ""}${e.breaks.map(r => `\nbreaks ${r}`).join("")}`;
 
+// The arrowhead of an `in` or a `from` edge, smaller than the others: its base two thirds of the way to the tip, which stays where the
+// layout put it, on the node's outline.
+function smallHead(d) {
+  const n = d.match(/-?[\d.]+/g) || [];
+  if (n.length !== 6) return d;
+  const [tx, ty, ax, ay, bx, by] = n.map(Number);
+  const near = (x, y) => `${(tx + (x - tx) * .68).toFixed(2)},${(ty + (y - ty) * .68).toFixed(2)}`;
+  return `M${tx},${ty} L${near(ax, ay)} L${near(bx, by)} Z`;
+}
+
 function sizePlates() {
   svg.querySelectorAll(".node rect.plate").forEach(p => {
     const bs = [...p.parentNode.querySelectorAll("text.out")].map(t => t.getBBox());
@@ -711,7 +734,12 @@ function drawNode(n, g) {
   const cap = !!n.tech;
   if (O === "h") {
     const hw = n[K].hw;
-    if (k === "service" || k === "job" || k === "external" || k === "aggregate" || k === "command" || k === "event") {
+    // A state is a pill that holds its name alone, with no icon.
+    if (k === "state") {
+      el("rect", { class: "halo", x: -hw + 6, y: -15, width: 2 * hw - 12, height: 30, rx: 15 }, g);
+      el("rect", { class: "shape", x: -hw, y: -19, width: 2 * hw, height: 38, rx: 19 }, g);
+      label(0, 4.5);
+    } else if (k === "service" || k === "job" || k === "external" || k === "aggregate" || k === "command" || k === "event") {
       el("rect", { class: "halo", x: -hw + 6, y: -15, width: 2 * hw - 12, height: 30, rx: 12 }, g);
       if (k === "external") el("path", { class: "shape", d: `M${-hw + 10},-19 H${hw - 10} L${hw},0 L${hw - 10},19 H${-hw + 10} L${-hw},0 Z` }, g);
       else if (k === "job") el("path", { class: "shape", d: `M${-hw},-19 H${hw - 10} L${hw},0 L${hw - 10},19 H${-hw} L${-hw + 8},0 Z` }, g);
@@ -752,10 +780,10 @@ function drawNode(n, g) {
       el("rect", { class: "halo", x: -14, y: -13, width: 28, height: 26, rx: 8 }, g);
       el("path", { class: "shape", d: "M-17,-11 V11 A17,5 0 0 0 17,11 V-11" }, g);
       el("ellipse", { class: "shape2", cx: 0, cy: -11, rx: 17, ry: 5 }, g);
-    } else if (k === "actor") {
+    } else if (k === "actor" || k === "state") {
       el("circle", { class: "halo", r: 14 }, g);
       el("circle", { class: "shape", r: 16 }, g);
-      ico(0, 0, 1.1);
+      ico(0, 0, k === "state" ? 1.3 : 1.1);
     } else {
       el("rect", { class: "halo", x: -13, y: -13, width: 26, height: 26, rx: 8 }, g);
       if (k === "external") el("path", { class: "shape", d: "M-10,-16 H10 L16,0 L10,16 H-10 L-16,0 Z" }, g);
@@ -848,8 +876,15 @@ function legend(extra = []) {
   const used = new Set(Head.nodes.map(n => n.kind));
   const items = (isProc(M) ? PROCESS_KINDS : KINDS).filter(k => used.has(k)).map(k => `<span class="k-${k}">${iconSvg(k, 14)} ${k}</span>`);
   if (isProc(M)) {
-    // The processes' four edges look alike: what each is, is its colour, which is that of the node it leads to.
-    items.push(`<span><svg width="22" height="8"><path d="M1,4 H17" stroke="var(--muted)" stroke-width="1.4"/><path d="M21,4 L15,1 L15,7 Z" fill="var(--muted)"/></svg> emit, trigger, create, call</span>`);
+    // The processes' edges look alike: what each is, is its colour, which is that of the node it leads to. An `in` or a `from` edge, which
+    // says where a command or an event applies, is grey and dashed, with a smaller head.
+    const kinds = new Set(Head.edges.map(e => e.kind));
+    const line = (colour, dashed, small) => `<svg width="22" height="8"><path d="M1,4 H17" stroke="${colour}" stroke-width="1.4"${dashed ? ' stroke-dasharray="3 2"' : ""}/><path d="${small ? "M21,4 L17.4,2.4 L17.4,5.6" : "M21,4 L15,1 L15,7"} Z" fill="${colour}"/></svg>`;
+    const flows = ["emit", "trigger", "create", "call"].filter(k => kinds.has(k));
+    if (flows.length) items.push(`<span>${line("var(--muted)")} ${flows.join(", ")}</span>`);
+    if (kinds.has("to")) items.push(`<span>${line("var(--k-state)")} to</span>`);
+    const back = ["in", "from"].filter(k => kinds.has(k));
+    if (back.length) items.push(`<span>${line("var(--edge-2)", true, true)} ${back.join(", ")}</span>`);
     if (Head.groups.some(g => g.kind === "external")) items.push(`<span title="a system outside the repository"><svg width="22" height="10"><rect x="1" y="1" width="20" height="8" rx="3" fill="none" stroke="var(--muted)" stroke-dasharray="3 2"/></svg> external</span>`);
   } else {
     items.push(`<span><svg width="22" height="8"><path d="M1,4 H17" stroke="var(--muted)" stroke-width="1.4"/><path d="M21,4 L15,1 L15,7 Z" fill="var(--muted)"/></svg> call, write</span>`);
@@ -886,32 +921,44 @@ function nodeHtml(n, es, small = false) {
 }
 
 // ---------- the processes ----------
-// An aggregate's states, each named, with its id on hover.
-const stateChips = states => `<h3>States <span class="n">${states.length}</span></h3><div class="chips">${states.map(s => `<span class="chip" title="${esc(s.id)}">${esc(s.name)}</span>`).join("")}</div>`;
+// The nodes among `members`, each as a row that opens its panel, with the first line of its description.
+const memberRows = members => members.length
+  ? `<div class="elist">${members.map(n => `<div class="eitem" style="--c:var(--k-${n.kind})"><div class="erow">${iconSvg(n.kind, 15)}${nodeName(n.id)}${n.doc ? `<span class="via">${esc(n.doc.split("\n")[0])}</span>` : ""}</div></div>`).join("")}</div>`
+  : "";
+const part = (title, kind, members) => {
+  const xs = members.filter(n => n.kind === kind);
+  return xs.length ? `<h3>${title} <span class="n">${xs.length}</span></h3>${memberRows(xs)}` : "";
+};
 // What the panel shows of a node of the processes: what it is, its description, an aggregate's states, a job's service and delay, the
-// context or the external that declares it, and its edges.
+// context or the external that declares it, and its edges. A state, which starts no edge, lists by kind what reaches it, each with the
+// command or the event that makes it.
 function processNode(n, es) {
   // A call to itself is listed once, with the outgoing edges.
   const out = es.filter(e => e.src === n.id), inc = es.filter(e => e.tgt === n.id && e.src !== n.id);
   const list = (title, xs) => xs.length ? `<h3>${title} <span class="n">${xs.length}</span></h3><div class="elist">${xs.map(e => edgeItem(e, n.id)).join("")}</div>` : "";
+  // The edges of the kind `kind` that reach the node, each naming the command or the event that starts it and what it does to the node.
+  const reaching = (title, kind) => {
+    const xs = inc.filter(e => e.kind === kind);
+    return xs.length ? `<h3>${title} <span class="n">${xs.length}</span></h3><div class="elist">${xs.map(e => edgeItem(e, e.src, { lead: `${nodeName(e.src)}<span class="arrow">→</span>` })).join("")}</div>` : "";
+  };
   const job = n.kind === "job" ? `<dt>Service</dt><dd><span class="mono">${esc(n.service)}</span></dd>${n.after ? `<dt>After</dt><dd>${esc(n.after)}</dd>` : ""}` : "";
-  const where = groupsOf(n.id).map(g => `<dt>${g.kind === "external" ? "External" : "Context"}</dt><dd><span class="who mono" data-group="${esc(g.id)}">${esc(g.id)}</span></dd>`).join("");
+  const own = groupsOf(n.id);
+  const where = own.filter(g => g.kind !== "aggregate").map(g => `<dt>${g.kind === "external" ? "External" : "Context"}</dt><dd><span class="who mono" data-group="${esc(g.id)}">${esc(g.id)}</span></dd>`).join("");
+  // An aggregate's states are the state nodes of the region drawn around them.
+  const states = n.kind === "aggregate" ? part("States", "state", (own.find(g => g.kind === "aggregate") || { nodes: [] }).nodes.map(id => N.get(id))) : "";
+  const reached = n.kind === "state" ? reaching("Moves in from", "to") + reaching("Applies from", "from") + reaching("Commands", "in") : "";
+  // In a state's panel the edges that name a state are listed by kind above, not again as its incoming edges.
+  const others = n.kind === "state" ? inc.filter(e => !STATE_EDGES.has(e.kind)) : inc;
   return `
     <div class="ph k-${n.kind}"><div class="glyph">${iconSvg(n.kind, 22)}</div><div class="pt"><h2>${words(esc(shown(n)))}</h2><div class="pm">${n.name ? `<span class="sub">${esc(n.id)}</span>` : ""}<span class="kindtag k-${n.kind}">${n.kind}</span></div></div></div>
     ${n.doc ? `<p>${esc(n.doc).replace(/\n/g, "<br>")}</p>` : ""}
     ${job || where ? `<dl class="kv">${job}${where}</dl>` : ""}
-    ${n.states && n.states.length ? stateChips(n.states) : ""}
-    ${list("Outgoing", out)}${list("Incoming", inc)}`;
+    ${states}${reached}
+    ${list("Outgoing", out)}${list("Incoming", others)}`;
 }
-// What the panel shows of a context or of an external: its description, an aggregate's states, what it declares, and the edges that
-// cross its border, out and in.
+// What the panel shows of a context or of an external: its description, the nodes it holds, and the edges that cross its border, out and in.
 function processGroup(g) {
   const members = g.nodes.map(id => N.get(id));
-  const aggregate = members.find(n => n.kind === "aggregate");
-  const part = (title, kind) => {
-    const xs = members.filter(n => n.kind === kind);
-    return xs.length ? `<h3>${title} <span class="n">${xs.length}</span></h3><div class="elist">${xs.map(n => `<div class="eitem" style="--c:var(--k-${n.kind})"><div class="erow">${iconSvg(n.kind, 15)}${nodeName(n.id)}${n.doc ? `<span class="via">${esc(n.doc.split("\n")[0])}</span>` : ""}</div></div>`).join("")}</div>` : "";
-  };
   const inside = id => g.nodes.includes(id);
   const out = Head.edges.filter(e => inside(e.src) && !inside(e.tgt)), inc = Head.edges.filter(e => !inside(e.src) && inside(e.tgt));
   const list = (title, xs) => xs.length ? `<h3>${title} <span class="n">${xs.length}</span></h3><div class="elist">${xs.map(e => edgeItem(e, inside(e.src) ? e.src : e.tgt)).join("")}</div>` : "";
@@ -919,8 +966,7 @@ function processGroup(g) {
   return `
     <div class="ph k-${kind}"><div class="glyph">${iconSvg(kind, 22)}</div><div class="pt"><h2 class="mono">${esc(g.id)}</h2><div class="pm"><span class="kindtag k-${kind}">${g.kind === "external" ? "external system" : "context"}</span></div></div></div>
     ${g.doc ? `<p>${esc(g.doc).replace(/\n/g, "<br>")}</p>` : ""}
-    ${aggregate && aggregate.states && aggregate.states.length ? stateChips(aggregate.states) : ""}
-    ${part("Commands", "command")}${part("Events", "event")}
+    ${part("Aggregate", "aggregate", members)}${part("States", "state", members)}${part("Commands", "command", members)}${part("Events", "event", members)}
     ${list("Reaches", out)}${list("Reached by", inc)}`;
 }
 // A context or an external in the overview, whose panel opens on a click: what it is, the first line of its description, and a count of
@@ -1006,19 +1052,20 @@ views.map = {
   },
 };
 
-// The Processes tab: what each context's commands do to its aggregate, which events they emit, what those events trigger and create,
-// and what the jobs call outside the repository. A node, a context or an external is picked on the map or from the toolbar, and the
-// picker of the toolbar also opens the page on one, by its id.
+// The Processes tab: what each context's commands do to its aggregate in each of its states, which events they emit, what those events
+// trigger and create, and what the jobs call outside the repository. A node, a context or an external is picked on the map or from the
+// toolbar, and the picker of the toolbar also opens the page on one, by its id.
 views.processes = {
   sel: null,
   enter(arg) {
     svg.setAttribute("class", "");
-    const cs = Head.groups.filter(g => g.kind === "context").length, xs = Head.groups.length - cs;
+    const cs = Head.groups.filter(g => g.kind === "context").length, xs = Head.groups.filter(g => g.kind === "external").length;
     setQ("What does each context do?", `<b>${plural(Head.nodes.length, "node")}</b> in ${plural(cs, "context")}${xs ? ` and ${plural(xs, "external")}` : ""}. Hover or tap a node, a context or an external for what it does.`);
     legend();
-    this.sel = arg && (N.has(arg) || Head.groups.some(g => g.id === arg)) ? arg : null;
-    $("#toolbar").innerHTML = Head.groups.length
-      ? `<label class="pick">Show <select id="pc">${[["", "Everything"], ...Head.groups.map(g => [g.id, g.id])].map(([v, t]) => `<option value="${esc(v)}"${v === this.sel ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`
+    const picked = Head.groups.filter(g => g.kind !== "aggregate");
+    this.sel = arg && (N.has(arg) || picked.some(g => g.id === arg)) ? arg : null;
+    $("#toolbar").innerHTML = picked.length
+      ? `<label class="pick">Show <select id="pc">${[["", "Everything"], ...picked.map(g => [g.id, g.id])].map(([v, t]) => `<option value="${esc(v)}"${v === this.sel ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`
       : "";
     const select = $("#pc");
     if (select) select.onchange = ev => { location.hash = at(ev.target.value ? `processes/${encodeURIComponent(ev.target.value)}` : "processes"); };
@@ -1049,16 +1096,17 @@ views.processes = {
   overview() {
     const cnt = k => Head.nodes.filter(n => n.kind === k).length;
     const stats = PROCESS_KINDS.filter(cnt).map(k => `<div class="stat k-${k}">${iconSvg(k, 22)}<div><b>${cnt(k)}</b><span>${cnt(k) === 1 ? k : PROCESS_PLURAL[k]}</span></div></div>`).join("");
-    const byKind = ["emit", "trigger", "create", "call"].map(k => [k, Head.edges.filter(e => e.kind === k).length]).filter(x => x[1]);
-    const cs = Head.groups.filter(g => g.kind === "context").length, xs = Head.groups.length - cs;
+    const byKind = ["in", "from", "to", "emit", "trigger", "create", "call"].map(k => [k, Head.edges.filter(e => e.kind === k).length]).filter(x => x[1]);
+    const picked = Head.groups.filter(g => g.kind !== "aggregate");
+    const cs = picked.filter(g => g.kind === "context").length, xs = picked.length - cs;
     const title = cs && xs ? "Contexts and externals" : cs ? "Contexts" : "Externals";
     $("#panel").innerHTML = `
       <h2>The processes</h2>
-      <p class="hint">Each context applies its commands to its aggregate, which emits events. An event triggers commands and creates jobs, and a job calls a system outside the repository.</p>
+      <p class="hint">Each context applies its commands to its aggregate in one of its states, which emits events. An event moves the aggregate to a state, triggers commands and creates jobs, and a job calls a system outside the repository.</p>
       <div class="stats">${stats}<div class="stat"><svg width="22" height="22" viewBox="0 0 22 22"><path d="M3,15 C9,15 11,7 19,7" stroke="var(--muted)" fill="none" stroke-width="1.6"/><path d="M20,7 L15,4.5 L15,9.5Z" fill="var(--muted)"/></svg><div><b>${Head.edges.length}</b><span>${Head.edges.length === 1 ? "edge" : "edges"}</span></div></div></div>
       ${byKind.length ? `<h3>Edges by kind</h3><div class="chips">${byKind.map(([k, c]) => `<span class="chip">${k} <small>${c}</small></span>`).join("")}</div>` : ""}
-      <h3>${title} <span class="n">${Head.groups.length}</span></h3>
-      ${Head.groups.length ? `<div class="glist">${Head.groups.map(processGroupCard).join("")}</div>` : `<p class="hint">None: the repository declares only jobs.</p>`}`;
+      <h3>${title} <span class="n">${picked.length}</span></h3>
+      ${picked.length ? `<div class="glist">${picked.map(processGroupCard).join("")}</div>` : `<p class="hint">None: the repository declares only jobs.</p>`}`;
     wirePanel($("#panel"));
   },
 };

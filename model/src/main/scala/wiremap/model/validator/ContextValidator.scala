@@ -44,7 +44,9 @@ final private[model] class ContextValidator(model: ContextModel) {
   // The first declaration of each id.
   private val byId: Map[NodeId, Declared] = declared.distinctBy(_.id).map(d => d.id -> d).toMap
 
-  private val edges: List[Started] =
+  // Every edge with its file and the context its source belongs to. Those that name a state of the edge's own aggregate are kept apart
+  // from those that reach a declaration of the namespace the contexts share.
+  private val started: List[Started] =
     model.contexts.flatMap { f =>
       val c = f.declaration
       c.items.flatMap {
@@ -54,12 +56,19 @@ final private[model] class ContextValidator(model: ContextModel) {
       }
     } ++ model.jobs.flatMap(f => f.declaration.edges.map(Started(_, f.file, None)))
 
+  private val edges: List[Started]    = started.filterNot(s => EdgeKind.States.contains(s.edge.kind))
+  private val toStates: List[Started] = started.filter(s => EdgeKind.States.contains(s.edge.kind))
+
   // The ids each edge kind reaches.
   private val reached: Map[EdgeKind, Set[NodeId]] = edges.groupBy(_.edge.kind).map((kind, es) => kind -> es.map(_.edge.target).toSet)
 
+  // The states of each context's aggregate, the only ones its `in`, `from` and `to` lines may name.
+  private val states: Map[NodeId, Set[NodeId]] =
+    model.contexts.map(f => f.declaration.id -> f.declaration.aggregate.map(_.states.map(_.id)).getOrElse(Nil).toSet).toMap
+
   def problems: List[Problem] =
     (fileNames ++ declaredTwice ++ model.contexts.flatMap(contextProblems) ++ model.jobs.flatMap(jobProblems) ++
-      model.externals.flatMap(externalProblems) ++ edges.flatMap(edgeProblems) ++ orphans)
+      model.externals.flatMap(externalProblems) ++ edges.flatMap(edgeProblems) ++ toStates.flatMap(stateProblem) ++ orphans)
       .sortBy(p => (p.file, p.line.getOrElse(0)))
 
   private def at(file: String): (Int, String) => Problem = (line, message) => Problem(file, Some(line), message)
@@ -120,10 +129,19 @@ final private[model] class ContextValidator(model: ContextModel) {
       aggregates.flatMap { a =>
         a.name.toList.flatMap(Names.problem(a.id, _)).map(at(f.file)(a.line, _)) ++
           a.states.flatMap(s => Names.problem(s.id, s.name).map(at(f.file)(s.line, _))) ++
+          a.states
+            .filter(_.id == Contexts.NoState)
+            .map(s => at(f.file)(s.line, "`none` names the absence of a state, so no state has it as its id")) ++
           twice(a.states)(_.id, _.line).map((s, first) => at(f.file)(s.line, s"state `${s.id.value}` is already listed on line $first"))
       } ++ c.commands.flatMap(c => behaviour(c.id, c.name, c.edges, c.line, f.file)) ++
-      c.events.flatMap(e => behaviour(e.id, e.name, e.edges, e.line, f.file))
+      c.events.flatMap(e => behaviour(e.id, e.name, e.edges, e.line, f.file) ++ oneDestination(e, f.file))
   }
+
+  // An event moves the aggregate to one state at most: each `to` line after its first, with the line of the first.
+  private def oneDestination(e: Event, file: String): List[Problem] =
+    twice(e.edges.filter(_.kind == EdgeKind.To))(_.kind, _.line).map((edge, first) =>
+      at(file)(edge.line, s"`${e.id.value}` already moves the aggregate to a state on line $first: an event has one `to` line")
+    )
 
   // The name of a command or of an event, and that it lists none of its edges twice.
   private def behaviour(id: NodeId, name: String, edges: List[Edge], line: Int, file: String): List[Problem] =
@@ -162,6 +180,19 @@ final private[model] class ContextValidator(model: ContextModel) {
     }
   }
 
+  // An `in`, a `from` or a `to` names a state of the aggregate of its own context, or `none`, which is no state. Whether a command's `in`
+  // and its events' `from` agree, and whether every state is reached, is left to whoever writes the files.
+  private def stateProblem(s: Started): List[Problem] = {
+    val e   = s.edge
+    val own = s.context.flatMap(states.get).getOrElse(Set.empty)
+    if (e.target == Contexts.NoState || own(e.target)) Nil
+    else
+      byId.get(e.target) match {
+        case None    => List(at(s.file)(e.line, s"undeclared state `${e.target.value}`"))
+        case Some(d) => List(at(s.file)(e.line, s"`${e.target.value}` is ${described(d)}, not a state of the context's aggregate"))
+      }
+  }
+
   // `a` or `an` before a lowercase word, as the word needs.
   private def an(word: String): String = if ("aeiou".contains(word.take(1))) s"an $word" else s"a $word"
 
@@ -173,6 +204,8 @@ final private[model] class ContextValidator(model: ContextModel) {
     case EdgeKind.Call                                                        => ("command", d => d.kind == Kind.Command && d.context.isEmpty)
     // The kinds of the model file, which no file of the contexts writes: any declared node is taken for their target.
     case EdgeKind.Read | EdgeKind.Write | EdgeKind.Publish | EdgeKind.Consume => ("node", _ => true)
+    // Never reached: an edge that names a state is checked against the states of its aggregate, which declare no id of the namespace.
+    case EdgeKind.In | EdgeKind.From | EdgeKind.To                            => ("state", _ => false)
   }
 
   // What an id declares, as a sentence would say it after `, `.

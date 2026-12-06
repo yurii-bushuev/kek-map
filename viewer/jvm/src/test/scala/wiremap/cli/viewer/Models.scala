@@ -14,14 +14,11 @@ object Models {
     case Left(problems) => throw new IllegalArgumentException(problems.map(_.render).mkString("\n"))
   }
 
-  // The contexts of a shop, each file in canonical form, for the Processes tab: an order whose aggregate has states, whose commands
-  // emit events that trigger a command of the stock and create a job, which calls an external system's command and triggers one of the
-  // payment.
+  // The contexts of a shop, each file in canonical form, for the Processes tab: an order whose aggregate has states, which its events
+  // move it to and in which its commands apply, whose commands emit events that trigger a command of the stock and create a job, which
+  // calls an external system's command and triggers one of the payment.
   lazy val processes: ContextModel = {
-    // What a parse returns, or the test fails.
-    def parsed[A](either: Either[List[Problem], A]): A =
-      either.fold(problems => throw new IllegalArgumentException(problems.map(_.render).mkString("\n")), identity)
-    val order                                          = parsed(
+    val order    = parsed(
       Contexts.parseContext(
         "wiremap/context/order.txt",
         """# What a buyer asks for.
@@ -31,22 +28,29 @@ object Models {
           |    state paid as Paid
           |  }
           |  command pay-order as PayOrder {
+          |    in created
           |    emit order-paid
           |  }
           |  # Books what the buyer asked for.
           |  command place-order as PlaceOrder {
+          |    in none
           |    emit order-placed
           |  }
           |  event order-paid as OrderPaid {
+          |    from created
+          |    to paid
           |    trigger reserve-stock
           |    create capture-payment
           |  }
-          |  event order-placed as OrderPlaced
+          |  event order-placed as OrderPlaced {
+          |    from none
+          |    to created
+          |  }
           |}
           |""".stripMargin
       )
     )
-    val stock                                          = parsed(
+    val stock    = parsed(
       Contexts.parseContext(
         "wiremap/context/stock.txt",
         """context stock as Stock {
@@ -56,7 +60,7 @@ object Models {
           |""".stripMargin
       )
     )
-    val payment                                        = parsed(
+    val payment  = parsed(
       Contexts.parseContext(
         "wiremap/context/payment.txt",
         """context payment {
@@ -66,7 +70,7 @@ object Models {
           |""".stripMargin
       )
     )
-    val capture                                        = parsed(
+    val capture  = parsed(
       Contexts.parseJob(
         "wiremap/job/capture-payment.txt",
         """# Takes the money at the provider.
@@ -77,7 +81,7 @@ object Models {
           |""".stripMargin
       )
     )
-    val provider                                       = parsed(
+    val provider = parsed(
       Contexts.parseExternal(
         "wiremap/external/payment-provider.txt",
         """external payment-provider as PaymentProvider {
@@ -87,6 +91,30 @@ object Models {
       )
     )
     ContextModel(List(order, stock, payment), List(capture), List(provider))
+  }
+
+  // What a parse returns, or the test fails.
+  private def parsed[A](either: Either[List[Problem], A]): A =
+    either.fold(problems => throw new IllegalArgumentException(problems.map(_.render).mkString("\n")), identity)
+
+  // The pilot, `ticket-booking-aecor`, as the test resources of `model` describe it: one aggregate whose events move it through five
+  // states, two jobs and one external system.
+  lazy val pilot: ContextModel = {
+    val root = "model/src/test/resources/ticket-booking/"
+    ContextModel(
+      List(parsed(Contexts.parseContext(s"${root}wiremap/context/booking.txt", file(s"${root}wiremap/context/booking.txt")))),
+      List("confirm-booking", "expire-booking").map(id =>
+        parsed(Contexts.parseJob(s"${root}wiremap/job/$id.txt", file(s"${root}wiremap/job/$id.txt")))
+      ),
+      List(
+        parsed(
+          Contexts.parseExternal(
+            s"${root}wiremap/external/ticket-reservation-service.txt",
+            file(s"${root}wiremap/external/ticket-reservation-service.txt")
+          )
+        )
+      )
+    )
   }
 
   def evidence(text: String): Evidence = Wiremap.parseEvidence(text) match {

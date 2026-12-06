@@ -65,11 +65,20 @@ final case class Region(group: GroupId, box: Box, name: Box, nodes: Set[NodeId],
   *
   * Edges of one kind that travel the same way from a node share a line. Edges that `apart` puts in different sets never do, as edges of
   * different kinds don't: the page shows what changed on edges by their sets.
+  *
+  * On wide screens, a group among a layout's `bands` comes first in every layer it spans, after the names, wherever its nodes are pulled:
+  * its region is a band along the top of the layers, as the states of an aggregate are, which lie in different layers and read as one
+  * along them.
   */
 object Layout {
 
-  def compute(model: Model, mode: Mode, apart: (NodeId, EdgeKind, NodeId) => Int = (_, _, _) => 0): Layout =
-    Builder(Graph(model), mode, apart).layout
+  def compute(
+    model: Model,
+    mode: Mode,
+    apart: (NodeId, EdgeKind, NodeId) => Int = (_, _, _) => 0,
+    bands: Set[GroupId] = Set.empty
+  ): Layout =
+    Builder(Graph(model), mode, apart, bands).layout
 
   // How long the straight run is that a path ends with before its arrowhead, so that the line meets the middle of the head's base.
   private[viewer] val HeadRun: Double = 14.0
@@ -168,9 +177,12 @@ final private[viewer] class Graph(model: Model) {
   def commonOf(nodes: Iterable[Int]): Option[Int] = nodes.map(chains(_)).reduceOption((x, y) => x.filter(y.contains)).flatMap(_.lastOption)
 }
 
-final private[viewer] class Builder(g: Graph, mode: Mode, apart: (NodeId, EdgeKind, NodeId) => Int) {
+final private[viewer] class Builder(g: Graph, mode: Mode, apart: (NodeId, EdgeKind, NodeId) => Int, bands: Set[GroupId]) {
 
   private val wide = mode == Mode.Wide
+
+  // The groups drawn as bands on wide screens: first in every layer they span.
+  private val band: IndexedSeq[Boolean] = g.areas.indices.map(a => wide && bands(g.areas(a).id))
 
   // The set of each link, by index: links in different sets never share a line.
   private val sets: IndexedSeq[Int] = g.links.map(l => apart(g.nodes(l.source).id, l.kind, g.nodes(l.target).id))
@@ -217,20 +229,27 @@ final private[viewer] class Builder(g: Graph, mode: Mode, apart: (NodeId, EdgeKi
   // A link oriented from its node in the lower layer to its node in the upper layer, `reversed` when that is against the way it travels.
   final private case class Step(link: Int, lower: Int, upper: Int, reversed: Boolean)
 
-  // Each link from where it travels from to where it travels to, unless that closes a cycle: the links pointing backwards in the order of
-  // `rank`, a walk that starts from the actors, then from the other nodes nothing reaches, then from the rest, are the ones that return to
-  // a node the walk came through, such as a reply to a caller or a service consuming the channel it publishes to, and those are reversed.
+  // The way a link runs from a lower layer to an upper one: the way it travels, but for an `in` or a `from` edge, which runs from the
+  // state it names to the command or the event that starts it and is drawn back along that way, so that the state comes first.
+  private def runs(l: Link): (Int, Int) = if (EdgeKind.Back.contains(l.kind)) (l.to, l.from) else (l.from, l.to)
+
+  // Each link from where `runs` puts it first to where it puts it after, unless that closes a cycle: the links pointing backwards in the
+  // order of `rank`, a walk that starts from the actors, then from the other nodes nothing reaches, then from the rest, are the ones that
+  // return to a node the walk came through, such as a reply to a caller or a service consuming the channel it publishes to, and those are
+  // reversed, drawn from the node in the upper layer back to the one in the lower. An `in` or a `from` edge is one of them by
+  // construction: it travels from its command or its event to the state, and is drawn the other way, from the state.
   private val forward: IndexedSeq[Step] = {
     val rank = walk(
       n,
-      g.links.map(l => (l.from, l.to)),
-      g.links.filter(l => g.nodes(l.target).kind == NodeKind.Channel).map(l => (l.from, l.to)),
+      g.links.map(runs),
+      g.links.filter(l => g.nodes(l.target).kind == NodeKind.Channel).map(runs),
       g.nodes(_).kind == NodeKind.Actor,
       identity,
       _ => true
     )
     g.links.zipWithIndex.map { (l, i) =>
-      if (rank(l.from) < rank(l.to)) Step(i, l.from, l.to, reversed = false) else Step(i, l.to, l.from, reversed = true)
+      val (a, b) = runs(l)
+      if (rank(a) < rank(b)) Step(i, a, b, reversed = a != l.from) else Step(i, b, a, reversed = b != l.from)
     }
   }
 
@@ -303,7 +322,8 @@ final private[viewer] class Builder(g: Graph, mode: Mode, apart: (NodeId, EdgeKi
   }
 
   // Wide: each node in the layer after its furthest predecessor, then each source that is not an actor moved up to just before its first
-  // successor. A node without edges joins the first layer of the nodes in its group.
+  // successor. A node without edges joins the first layer of the nodes in its group or, in a band, of those in the group the band is
+  // in, so that the band runs from the first layer on.
   private lazy val wideLayers: IndexedSeq[Int] = {
     val order = (0 until n).sortBy(v => topological(v))
     val layer = Array.fill(n)(0)
@@ -314,7 +334,8 @@ final private[viewer] class Builder(g: Graph, mode: Mode, apart: (NodeId, EdgeKi
     (0 until n).foreach { v =>
       if (above(v).isEmpty && below(v).isEmpty)
         g.deepest(v)
-          .flatMap(a => g.areas(a).nodes.filter(u => above(u).nonEmpty || below(u).nonEmpty).map(layer).minOption)
+          .map(a => g.areas(if (band(a)) g.areas(a).parent.getOrElse(a) else a))
+          .flatMap(s => s.nodes.filter(u => above(u).nonEmpty || below(u).nonEmpty).map(layer).minOption)
           .foreach(m => layer(v) = m)
     }
     compact(layer.toIndexedSeq)
@@ -385,6 +406,8 @@ final private[viewer] class Builder(g: Graph, mode: Mode, apart: (NodeId, EdgeKi
       case Part.Block(a, inside) => inside.width.max(Shapes.nameWidth(g.areas(a).id.value) + 2 * nameMargin) + 2 * orderPad + regionGap
     }
     val owner                                               = units.indices.flatMap(i => nodes(units(i)).map(_ -> i)).toMap
+    // Narrow: a unit comes after those its edges travel from, so the states of an aggregate, which every edge that names them travels
+    // to, come below the commands and the events.
     val links                                               = g.links.flatMap(l => owner.get(l.from).zip(owner.get(l.to))).filter(_ != _).distinct
     val succ                                                = units.indices.map(i => links.filter(_._1 == i).map(_._2).distinct.sorted)
     val pred                                                = units.indices.map(i => links.filter(_._2 == i).map(_._1).distinct.sorted)
@@ -735,9 +758,10 @@ final private[viewer] class Builder(g: Graph, mode: Mode, apart: (NodeId, EdgeKi
       flat.zipWithIndex.foreach((e, i) => pos(e) = (i + 0.5) / flat.size)
     }
 
+    // A band's block stays first, wherever its nodes are pulled.
     def areaKeys: Int => Double = {
       val keys = g.areas.map(a => mean(a.nodes.toList.sorted.map(v => pos(arr.vertex(v)))).getOrElse(0.5))
-      a => keys(a)
+      a => if (band(a)) Double.NegativeInfinity else keys(a)
     }
 
     def initialKey(e: Int): Double = arr.elements(e).item match {
@@ -745,7 +769,8 @@ final private[viewer] class Builder(g: Graph, mode: Mode, apart: (NodeId, EdgeKi
       case Item.Dummy(s)  => g.links.lift(s).fold(0.0)(l => start(l.from) + 0.5)
       case Item.Name(_)   => Double.NegativeInfinity
     }
-    val initialAreas               = g.areas.map(a => mean(a.nodes.toList.sorted.map(start(_).toDouble)).getOrElse(0.0))
+    val initialAreas               =
+      g.areas.indices.map(a => if (band(a)) Double.NegativeInfinity else mean(g.areas(a).nodes.toList.sorted.map(start(_).toDouble)).getOrElse(0.0))
 
     var layers = arr.layers.indices.map(l => sortLayer(l, initialKey, initialAreas)).toArray
     var best   = layers.toIndexedSeq

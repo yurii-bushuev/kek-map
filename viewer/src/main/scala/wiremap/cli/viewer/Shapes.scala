@@ -105,6 +105,10 @@ object Shapes {
       case NodeKind.Aggregate | NodeKind.Command | NodeKind.Event =>
         val hw = 68.0.max(((31 + text(Text.sans(label, 12.5)) + 12) / 2).ceil)
         Shape(Box(-hw, -19, hw, 19), Nil, Point(-hw, 0), Point(hw, 0), hw)
+      // A state is a pill that holds its name alone, as wide as the name needs.
+      case NodeKind.State                                         =>
+        val hw = 34.0.max(((Text.sans(label, 12.5) + 32) / 2).ceil)
+        Shape(Box(-hw, -19, hw, 19), Nil, Point(-hw, 0), Point(hw, 0), hw)
       case NodeKind.External                                      =>
         val hw = 68.0.max(((31 + text(Text.sans(label, 12.5)) + 16) / 2).ceil)
         Shape(Box(-hw, -19, hw, 19), Nil, Point(-hw, 0), Point(hw, 0), hw)
@@ -170,11 +174,13 @@ object Shapes {
       case (_, NodeKind.Channel)                                                                    => circle(math.hypot(middle.x, middle.y))
       case (Mode.Wide, NodeKind.Actor)                                                              => circle(22)
       case (Mode.Wide, NodeKind.Service | NodeKind.Aggregate | NodeKind.Command | NodeKind.Event)   => corner(9, 10)
+      // A pill's sides are semicircles of radius 19.
+      case (Mode.Wide, NodeKind.State)                                                              => corner(0, 19)
       case (Mode.Wide, NodeKind.External)                                                           => 10 * o / 19
       case (Mode.Wide, NodeKind.Job)                                                                => if (leaving) 10 * o / 19 else -8 * o / 19
       case (Mode.Wide, NodeKind.Store)                                                              => 0.0
       case (Mode.Narrow, _) if leaving                                                              => 0.0
-      case (Mode.Narrow, NodeKind.Actor)                                                            => circle(16)
+      case (Mode.Narrow, NodeKind.Actor | NodeKind.State)                                           => circle(16)
       case (Mode.Narrow, NodeKind.Service | NodeKind.Aggregate | NodeKind.Command | NodeKind.Event) => corner(7, 9)
       case (Mode.Narrow, NodeKind.Store)                                                            => 5 - 5 * math.sqrt((1 - (o / 17) * (o / 17)).max(0))
       case (Mode.Narrow, NodeKind.External)                                                         => (o - 10).max(0) * 16 / 6

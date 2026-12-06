@@ -47,10 +47,11 @@ private[model] object ContextFormatter {
   private def api(c: Command): List[String] =
     Formatter.comments(c.comments, "  ") :+ s"  command ${c.id.value} as ${c.name}"
 
-  // The edges in the order things happen: a `call`, then a `trigger`, then a `create`; by target among their kind. On lines indented for a
-  // block at `depth`.
+  // The edges in the order things happen: the lines that name a state, `in`, `from` then `to`, then a `call`, an `emit`, a `trigger` and a
+  // `create`; by target among their kind. On lines indented for a block at `depth`.
   private def edges(edges: List[Edge], depth: Int): List[String] = {
-    val rank = Map(EdgeKind.Call -> 0, EdgeKind.Trigger -> 1, EdgeKind.Create -> 2)
+    val rank =
+      Map(EdgeKind.In -> 0, EdgeKind.From -> 1, EdgeKind.To -> 2, EdgeKind.Call -> 3, EdgeKind.Emit -> 4, EdgeKind.Trigger -> 5, EdgeKind.Create -> 6)
     edges
       .sortBy(e => (rank.getOrElse(e.kind, rank.size), e.target.value))
       .flatMap(e => Formatter.comments(e.comments, "  " * depth) :+ s"${"  " * depth}${Formatter.edgeLine(e)}")

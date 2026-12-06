@@ -38,6 +38,7 @@ enum NodeKind(val keyword: String) {
   case Aggregate extends NodeKind("aggregate")
   case Command   extends NodeKind("command")
   case Event     extends NodeKind("event")
+  case State     extends NodeKind("state")
 }
 
 object NodeKind {
@@ -58,12 +59,20 @@ enum EdgeKind(val keyword: String) {
   case Emit    extends EdgeKind("emit")
   case Trigger extends EdgeKind("trigger")
   case Create  extends EdgeKind("create")
+  case In      extends EdgeKind("in")
+  case From    extends EdgeKind("from")
+  case To      extends EdgeKind("to")
 }
 
 object EdgeKind {
 
   // The kinds of the model file; the others are of the contexts.
   val Architecture: List[EdgeKind] = List(Call, Read, Write, Publish, Consume)
+
+  // The kinds that name a state of the edge's own aggregate, and those of them that the viewer draws from the command or the event back
+  // to that state.
+  val States: List[EdgeKind] = List(In, From, To)
+  val Back: List[EdgeKind]   = List(In, From)
 }
 
 /**

@@ -406,7 +406,7 @@ class ViewerSuite extends munit.FunSuite {
 
   // The centre of a node in a layout of a page's data.
   private def at(json: String, id: String, key: String): (Double, Double) = {
-    val m = s""""id":"$id",.*?"$key":\\{"x":([-\\d.]+),"y":([-\\d.]+)""".r.findFirstMatchIn(json)
+    val m = s""""id":${Pattern.quote(str(id))},.*?"$key":\\{"x":([-\\d.]+),"y":([-\\d.]+)""".r.findFirstMatchIn(json)
     m.fold(fail(s"$id has no $key position"))(m => (m.group(1).toDouble, m.group(2).toDouble))
   }
 
@@ -593,19 +593,24 @@ class ViewerSuite extends munit.FunSuite {
   private val nothing = (Model(Nil, Nil, Nil, Nil), Evidence(Nil, Nil, Nil))
 
   test("the Processes tab carries the contexts' nodes, edges and groups under layout keys of their own, with what the page says of each") {
-    val json = data(Viewer.page(nothing._1, nothing._2, contexts = Models.processes))
+    val json     = data(Viewer.page(nothing._1, nothing._2, contexts = Models.processes))
     // A box for each of the tab's layouts, beside the Map's, and nothing for the Map to draw.
     assert(json.startsWith("""{"box":{"h":["""), json.take(100))
     List("hp", "vp").foreach(key => assert(s""""$key":\\[[\\d.]+,""".r.findFirstIn(json).isDefined, s"no box for $key"))
     assert(json.contains(""""groups":[],"processes":{"nodes":["""), json.take(100))
-    // A comment before a declaration is its description; an aggregate without one of its own takes its context's, and lists its states.
+    // A comment before a declaration is its description; an aggregate without one of its own takes its context's.
     assert(
       json.contains(
-        "\"id\":\"order\",\"kind\":\"aggregate\",\"name\":\"Order\",\"tech\":null,\"presence\":\"built\",\"doc\":\"What a buyer asks for.\"," +
-          "\"states\":[{\"id\":\"created\",\"name\":\"Created\"},{\"id\":\"paid\",\"name\":\"Paid\"}],\"hp\":{\""
+        "\"id\":\"order\",\"kind\":\"aggregate\",\"name\":\"Order\",\"tech\":null,\"presence\":\"built\"," +
+          "\"doc\":\"What a buyer asks for.\",\"hp\":{\""
       ),
       json
     )
+    // A state is a node of its own, under the id of its aggregate's node and its own.
+    assert(json.contains(""""id":"order.created","kind":"state","name":"Created","tech":null,"presence":"built","hp":{"x":"""), json)
+    assert(json.contains(""""id":"order.paid","kind":"state","name":"Paid","tech":null,"presence":"built","hp":{"x":"""), json)
+    // An `in none` line names no state, so the command that creates the aggregate has only what it emits: its data ends with where each
+    // layout puts it.
     assert(
       json.contains(
         "\"id\":\"place-order\",\"kind\":\"command\",\"name\":\"PlaceOrder\",\"tech\":null,\"presence\":\"built\"," +
@@ -620,11 +625,6 @@ class ViewerSuite extends munit.FunSuite {
       ),
       json
     )
-    // An event nothing acts on has no edges of its own: its data ends with where each layout puts it.
-    assert(
-      json.contains("\"id\":\"order-placed\",\"kind\":\"event\",\"name\":\"OrderPlaced\",\"tech\":null,\"presence\":\"built\",\"hp\":{\"x\":"),
-      json
-    )
     assert(
       json.contains(
         "\"id\":\"place-order emit order-placed\",\"src\":\"place-order\",\"kind\":\"emit\",\"tgt\":\"order-placed\",\"planned\":false," +
@@ -632,18 +632,43 @@ class ViewerSuite extends munit.FunSuite {
       ),
       json
     )
-    // A group for each context, holding its aggregate, its commands and its events, and for each external, which says which it is.
+    // An edge that names a state reaches the node of that state, whichever of the three kinds wrote it.
+    val toStates = List(
+      ("pay-order", "in", "order.created"),
+      ("order-paid", "from", "order.created"),
+      ("order-paid", "to", "order.paid"),
+      ("order-placed", "to", "order.created")
+    )
+    toStates.foreach { (source, kind, target) =>
+      assert(
+        json.contains(
+          s""""id":"$source $kind $target","src":"$source","kind":"$kind","tgt":"$target","planned":false,""" + s""""via":null,"anchors":[],"breaks":[],"hp":{"d":"M"""
+        ),
+        s"$source $kind $target"
+      )
+    }
+    assert(!json.contains(""""tgt":"none""""), json)
+    // A group for each context, holding its aggregate, its commands and its events, and inside it one for the states of its aggregate,
+    // which holds the aggregate too; and a group for each external, which says which it is.
     assert(
       json.contains(
-        "\"id\":\"order\",\"kind\":\"context\",\"members\":[\"order\",\"pay-order\",\"place-order\",\"order-paid\",\"order-placed\"],\"groups\":[],"
+        "\"id\":\"order\",\"kind\":\"context\",\"members\":[\"order\",\"pay-order\",\"place-order\",\"order-paid\",\"order-placed\"]," +
+          "\"groups\":[\"order.states\"],\"nodes\":[\"order\",\"order-paid\",\"order-placed\",\"order.created\",\"order.paid\",\"pay-order\",\"place-order\"]," +
+          "\"anchors\":[],\"memberAnchors\":[],\"doc\":\"What a buyer asks for.\",\"hp\":{\"box\":["
       ),
       json
     )
-    assert(json.contains("\"anchors\":[],\"memberAnchors\":[],\"doc\":\"What a buyer asks for.\",\"hp\":{\"box\":["), json)
     assert(
       json.contains(
-        "\"id\":\"payment-provider\",\"kind\":\"external\",\"members\":[\"capture-on-provider\"],\"groups\":[]," +
-          "\"nodes\":[\"capture-on-provider\"],\"anchors\":[],\"memberAnchors\":[],\"hp\":{\"box\":["
+        "\"id\":\"order.states\",\"kind\":\"aggregate\",\"members\":[\"order\",\"order.created\",\"order.paid\"]," +
+          "\"groups\":[],\"nodes\":[\"order\",\"order.created\",\"order.paid\"],\"anchors\":[],\"memberAnchors\":[],\"hp\":{\"box\":["
+      ),
+      json
+    )
+    assert(
+      json.contains(
+        "\"id\":\"payment-provider\",\"kind\":\"external\",\"members\":[\"capture-on-provider\"],\"groups\":[],\"nodes\":[\"capture-on-provider\"]," +
+          "\"anchors\":[],\"memberAnchors\":[],\"hp\":{\"box\":["
       ),
       json
     )
@@ -655,17 +680,21 @@ class ViewerSuite extends munit.FunSuite {
     assertEquals(data(Viewer.page(nothing._1, nothing._2, contexts = ContextModel(Nil, Nil, Nil))), data(Viewer.page(nothing._1, nothing._2)))
   }
 
-  test("on the Processes tab, a context's nodes lie inside its region and a job outside every region, in both layouts") {
+  test(
+    "on the Processes tab, a context's nodes lie inside its region, its states inside that of their aggregate too, and a job outside every region"
+  ) {
     val json                                                    = data(Viewer.page(nothing._1, nothing._2, contexts = Models.processes))
     val members                                                 = Map(
-      "order"            -> List("order", "pay-order", "place-order", "order-paid", "order-placed"),
+      "order"            -> List("order", "pay-order", "place-order", "order-paid", "order-placed", "order.created", "order.paid"),
+      "order.states"     -> List("order", "order.created", "order.paid"),
       "stock"            -> List("stock", "reserve-stock"),
       "payment"          -> List("payment", "record-capture"),
       "payment-provider" -> List("capture-on-provider")
     )
-    // The region of the context or the external `id` in the layout `key`: its left, top, width and height.
+    // The region of the context, of the states of its aggregate or of the external `id` in the layout `key`: its left, top, width and height.
+    // A group follows its kind by its members, which tells it from an aggregate's node.
     def region(id: String, key: String): List[Double]           =
-      s""""id":"$id","kind":"(?:context|external)",.*?"$key":\\{"box":\\[([^\\]]*)\\]""".r
+      s""""id":${Pattern.quote(str(id))},"kind":"(?:context|external|aggregate)","members":.*?"$key":\\{"box":\\[([^\\]]*)\\]""".r
         .findFirstMatchIn(json)
         .fold(fail(s"no region of $id in $key"))(_.group(1).split(",").toList.map(_.toDouble))
     def within(p: (Double, Double), box: List[Double]): Boolean = box match {
@@ -678,6 +707,81 @@ class ViewerSuite extends munit.FunSuite {
       val job     = at(json, "capture-payment", key)
       assert(regions.values.forall(box => !within(job, box)), s"$key: the job lies in a context")
     }
+  }
+
+  test(
+    "on the Processes tab, the states of an aggregate run along the top of its context on wide screens and below its commands and events on narrow ones"
+  ) {
+    val json = data(Viewer.page(nothing._1, nothing._2, contexts = Models.processes))
+    val rest = List("pay-order", "place-order", "order-paid", "order-placed")
+    List("order.created", "order.paid").foreach { state =>
+      rest.foreach(n => assert(at(json, state, "hp")._2 < at(json, n, "hp")._2, s"$state lies below $n on a wide screen"))
+      rest.foreach(n => assert(at(json, state, "vp")._2 > at(json, n, "vp")._2, s"$state lies above $n on a narrow screen"))
+    }
+  }
+
+  // The start and the end of the path of the edge with this id, in the layout `key`.
+  private def ends(json: String, id: String, key: String): ((Double, Double), (Double, Double)) = {
+    val path                                                       =
+      s""""id":${Pattern.quote(str(id))},.*?"$key":\\{"d":"([^"]+)"""".r.findFirstMatchIn(json).fold(fail(s"no path of $id in $key"))(_.group(1))
+    val points                                                     = """(-?[\d.]+),(-?[\d.]+)""".r.findAllMatchIn(path).toList
+    def pair(m: scala.util.matching.Regex.Match): (Double, Double) = (m.group(1).toDouble, m.group(2).toDouble)
+    (points.headOption, points.lastOption) match {
+      case (Some(first), Some(last)) => (pair(first), pair(last))
+      case _                         => fail(s"the path of $id in $key is $path")
+    }
+  }
+
+  test("an edge that names a state ends there, where its head is, in both layouts") {
+    val json = data(Viewer.page(nothing._1, nothing._2, contexts = Models.processes))
+    List("hp", "vp").foreach { key =>
+      // The node, of the two, whose centre a point lies nearer to.
+      def nearer(p: (Double, Double), a: String, b: String): String = {
+        val (pa, pb) = (at(json, a, key), at(json, b, key))
+        if (math.hypot(p._1 - pa._1, p._2 - pa._2) < math.hypot(p._1 - pb._1, p._2 - pb._2)) a else b
+      }
+      val edges                                                     = List(
+        ("pay-order", "in", "order.created"),
+        ("order-paid", "from", "order.created"),
+        ("order-paid", "to", "order.paid"),
+        ("order-placed", "to", "order.created")
+      )
+      edges.foreach { (source, kind, target) =>
+        val (start, end) = ends(json, s"$source $kind $target", key)
+        assertEquals((nearer(start, source, target), nearer(end, source, target)), (source, target), s"$source $kind $target in $key")
+      }
+    }
+  }
+
+  test("on wide screens, a state sits after the event that moves to it and before the commands and events that apply in it or from it") {
+    val json = data(Viewer.page(nothing._1, nothing._2, contexts = Models.processes))
+    // A `to` edge runs forward to the state; an `in` or a `from` edge is drawn back to it, from the command or the event to its right.
+    List(("order-placed", "order.created"), ("order-paid", "order.paid")).foreach((event, state) =>
+      assert(at(json, state, "hp")._1 > at(json, event, "hp")._1, s"$state doesn't follow $event")
+    )
+    List(("pay-order", "order.created"), ("order-paid", "order.created")).foreach((item, state) =>
+      assert(at(json, state, "hp")._1 < at(json, item, "hp")._1, s"$state doesn't come before $item")
+    )
+  }
+
+  test("a state is a pill as wide as its name, with ports at its ends, and on a phone a round node with its name below") {
+    val created = Shapes.of(NodeKind.State, "Created", Mode.Wide)
+    val longer  = Shapes.of(NodeKind.State, "AwaitingConfirmation", Mode.Wide)
+    // The pill grows with its name, from a smallest one.
+    assertEquals(created.halfWidth, 41.0)
+    assertEquals(Shapes.of(NodeKind.State, "Paid", Mode.Wide).halfWidth, 34.0)
+    assert(longer.halfWidth > created.halfWidth)
+    assertEquals(created.glyph.height, 38.0)
+    assertEquals(created.labels, Nil)
+    assertEquals((created.in, created.out), (Point(-created.halfWidth, 0), Point(created.halfWidth, 0)))
+    // Its sides are semicircles, so an edge that meets one away from its middle arrives a little inside its box.
+    val side    = Shapes.port(NodeKind.State, created, Mode.Wide, leaving = false, offset = 10.0)
+    assert(side.x > -created.halfWidth && side.x < -created.halfWidth + 4, side.toString)
+    assertEquals(Shapes.port(NodeKind.State, created, Mode.Wide, leaving = false, offset = 0.0), Point(-created.halfWidth, 0))
+    val narrow  = Shapes.of(NodeKind.State, "AwaitingConfirmation", Mode.Narrow)
+    assertEquals((narrow.glyph, narrow.halfWidth), (Shapes.of(NodeKind.State, "Created", Mode.Narrow).glyph, 16.0))
+    assertEquals((narrow.in, narrow.out.y > narrow.glyph.bottom), (Point(0, -16), true))
+    assertEquals(narrow.labels.map(_.bottom > narrow.glyph.bottom), List(true))
   }
 
   test("an aggregate, a command and an event are shaped as a service is, with its ports") {
@@ -695,17 +799,20 @@ class ViewerSuite extends munit.FunSuite {
     val page = Viewer.page(nothing._1, nothing._2, contexts = Models.processes)
     List(
       """views.processes = {""",
-      """const PROCESS_KINDS = ["aggregate", "command", "event", "job"];""",
+      """const PROCESS_KINDS = ["aggregate", "command", "event", "state", "job"];""",
       """aggregate: '<g class="ico">""",
       """command: '<g class="ico">""",
       """event: '<g class="ico">""",
-      """emit: "emits", trigger: "triggers", create: "creates"""",
+      """state: '<g class="ico">""",
+      """emit: "emits", trigger: "triggers", create: "creates", in: "applies in", from: "applies to", to: "moves to" """,
       """.group.external .gbox { stroke-dasharray: 4 3; }""",
+      """.edge.k-in .line, .edge.k-from .line { stroke: var(--edge-2); stroke-width: 1.2; stroke-dasharray: 4 3; }""",
+      """const BACK_EDGES = new Set(["in", "from"]);""",
       """[["map", "Map"], ["processes", "Processes"], ["change", "Change"]]""",
       """if (PROC && !D.nodes.length && !D.groups.length) delete views.map;""",
       """const k = O + (name === "change" ? "c" : name === "processes" ? "p" : "");"""
     ).foreach(s => assert(page.contains(s), s))
-    List("--k-aggregate:", "--k-command:", "--k-event:").foreach(s => assert(page.contains(s), s))
+    List("--k-aggregate:", "--k-command:", "--k-event:", "--k-state:").foreach(s => assert(page.contains(s), s))
   }
 
   test("a link opens on the Processes tab when the repository has contexts and no architecture") {

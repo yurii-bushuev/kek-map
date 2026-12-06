@@ -321,7 +321,8 @@ class MainSuite extends munit.FunSuite with TemporaryFiles {
   private val captureFile  = "wiremap/job/capture-payment.txt"
   private val providerFile = "wiremap/external/payment-provider.txt"
 
-  // A sound shop beside the model: an order emits events that reserve the stock and create a job, which calls an external system.
+  // A sound shop beside the model: an order emits events that move it from one state to another, reserve the stock and create a job,
+  // which calls an external system.
   private val order    =
     """# What a buyer asks for.
       |context order as Order {
@@ -330,6 +331,7 @@ class MainSuite extends munit.FunSuite with TemporaryFiles {
       |    state paid as Paid
       |  }
       |  command pay-order as PayOrder {
+      |    in created
       |    emit order-paid
       |  }
       |  # Books what the buyer asked for.
@@ -337,9 +339,13 @@ class MainSuite extends munit.FunSuite with TemporaryFiles {
       |    emit order-placed
       |  }
       |  event order-paid as OrderPaid {
+      |    from created
+      |    to paid
       |    create capture-payment
       |  }
       |  event order-placed as OrderPlaced {
+      |    from none
+      |    to created
       |    trigger reserve-stock
       |  }
       |}
@@ -396,19 +402,25 @@ class MainSuite extends munit.FunSuite with TemporaryFiles {
   }
 
   test("fmt rewrites the files of the contexts that aren't canonical, prints them after the model's, and changes nothing the second time") {
-    // The events before the commands, the states out of order, four spaces of indentation and CRLF line ends.
+    // The events before the commands, the states out of order, what a command emits before the states it applies in and where an event
+    // moves the order before where it applies from, four spaces of indentation and CRLF line ends.
     val messyOrder =
       "context order as Order {\r\n    aggregate order {\r\n        state paid as Paid\r\n        state created as Created\r\n    }\r\n" +
-        "    event order-paid as OrderPaid {\r\n        create capture-payment\r\n    }\r\n" +
-        "    event order-placed as OrderPlaced {\r\n        trigger reserve-stock\r\n    }\r\n" +
+        "    event order-paid as OrderPaid {\r\n        create capture-payment\r\n        to paid\r\n        from created\r\n    }\r\n" +
+        "    event order-placed as OrderPlaced {\r\n        trigger reserve-stock\r\n        to created\r\n        from none\r\n    }\r\n" +
         "    # Books what the buyer asked for.\r\n    command place-order as PlaceOrder {\r\n        emit order-placed\r\n    }\r\n" +
-        "    command pay-order as PayOrder {\r\n        emit order-paid\r\n    }\r\n}\r\n"
+        "    command pay-order as PayOrder {\r\n        emit order-paid\r\n        in created\r\n    }\r\n}\r\n"
     val messyModel = model.replace("store orders-db on postgres\n", "store orders-db   on postgres\n")
     val root       = repository(model = messyModel, files = contexts + (orderFile -> messyOrder))
     assertEquals(run(root, "fmt"), Result(0, s"wiremap/model.txt\n$orderFile\n", "", Nil))
     assertEquals(read(root, orderFile), order.substring(order.indexOf("context order")))
     assertEquals(run(root, "fmt"), Result(0, "", "", Nil))
     assertEquals(run(root, "check"), Result(0, "", "", Nil))
+  }
+
+  test("check names a line that names no state of the aggregate of its context") {
+    val root = repository(files = contexts + (orderFile -> order.replace("    in created\n", "    in created\n    in nowhere\n")))
+    assertEquals(run(root, "check"), Result(1, s"$orderFile:9: undeclared state `nowhere`\n1 problem\n", "", Nil))
   }
 
   test("fmt refuses a file of the contexts that doesn't parse: it prints its syntax problems and changes nothing") {

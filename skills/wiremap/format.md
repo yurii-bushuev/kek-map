@@ -303,7 +303,7 @@ An `at` anchor **holds** when the working tree has a regular file at exactly its
 
 ## Contexts
 
-The architecture says what runs and what acts on what. The contexts say what the system **does**, in the words of the business. A **context** is one aggregate with the commands that change it and the events they emit. An event MAY **create** a **job**, work done later, which calls the command of an **external** system and then triggers a command of a context. They describe what the code does now: nothing in them is planned, anchored or checked against a file. A `#` comment before a declaration says what it means, and the viewer shows it.
+The architecture says what runs and what acts on what. The contexts say what the system **does**, in the words of the business. A **context** is one aggregate, its **states**, the commands that change it in each of them and the events they emit, which move it from one state to another. An event MAY **create** a **job**, work done later, which calls the command of an **external** system and then triggers a command of a context. They describe what the code does now: nothing in them is planned, anchored or checked against a file. A `#` comment before a declaration says what it means, and the viewer shows it.
 
 ### Example
 
@@ -319,27 +319,42 @@ context order as Order {
     state shipped as Shipped
   }
   command cancel-order as CancelOrder {
+    in created
+    in paid
     emit order-cancelled
   }
   command pay-order as PayOrder {
+    in created
     emit order-paid
   }
   command place-order as PlaceOrder {
+    in none
     emit order-placed
   }
   command ship-order as ShipOrder {
+    in paid
     emit order-shipped
   }
   event order-cancelled as OrderCancelled {
+    from created
+    from paid
+    to cancelled
     trigger release-stock
   }
   event order-paid as OrderPaid {
+    from created
+    to paid
     create capture-payment
   }
   event order-placed as OrderPlaced {
+    from none
+    to created
     trigger reserve-stock
   }
-  event order-shipped as OrderShipped
+  event order-shipped as OrderShipped {
+    from paid
+    to shipped
+  }
 }
 ```
 
@@ -394,7 +409,7 @@ external payment-provider as PaymentProvider {
 }
 ```
 
-Read together: placing an order emits `order-placed`, which triggers reserving the stock; paying it emits `order-paid`, which creates the job `capture-payment`, which five minutes later calls the provider's `capture-on-provider` and triggers recording the capture.
+Read together: placing an order, when there is none yet, emits `order-placed`, which moves the order from no state to `created` and triggers reserving the stock; paying it in `created` emits `order-paid`, which moves it to `paid` and creates the job `capture-payment`, which five minutes later calls the provider's `capture-on-provider` and triggers recording the capture.
 
 ### Files
 
@@ -414,22 +429,26 @@ A file MUST be named after the id it declares and MUST hold that declaration alo
 context     ::= "context" SP node-id ( SP "as" SP name )? OPEN ( aggregate | command | event )* CLOSE
 aggregate   ::= "aggregate" SP node-id ( SP "as" SP name )? ( EOL | OPEN state* CLOSE )
 state       ::= SP "state" SP node-id SP "as" SP name EOL
-command     ::= "command" SP node-id SP "as" SP name ( EOL | OPEN emit* CLOSE )
+command     ::= "command" SP node-id SP "as" SP name ( EOL | OPEN ( in | emit )* CLOSE )
+in          ::= SP "in" SP state-ref EOL
 emit        ::= SP "emit" SP node-id EOL
-event       ::= "event" SP node-id SP "as" SP name ( EOL | OPEN ( trigger | create )* CLOSE )
+event       ::= "event" SP node-id SP "as" SP name ( EOL | OPEN ( from | to | trigger | create )* CLOSE )
+from        ::= SP "from" SP state-ref EOL
+to          ::= SP "to" SP state-ref EOL
 trigger     ::= SP "trigger" SP node-id EOL
 create      ::= SP "create" SP node-id EOL
 job         ::= "job" SP node-id SP "as" SP name SP "in" SP node-id ( SP "after" SP text )? ( EOL | OPEN ( call | trigger )* CLOSE )
 call        ::= SP "call" SP node-id EOL
 external    ::= "external" SP node-id ( SP "as" SP name )? ( EOL | OPEN api-command* CLOSE )
 api-command ::= SP "command" SP node-id SP "as" SP name EOL
+state-ref   ::= node-id
 ```
 
-`node-id`, `name`, `OPEN`, `CLOSE`, `SP` and `EOL` are as in the grammar of the architecture. A context's head always opens a block, since a context has an aggregate and a command; the other heads end their line when there is nothing to put in their block. The `text` after `after` is the rest of the head line up to the spaces and the `{` that open the job's block, or the end of the line, and MUST NOT be empty. It is free text that says when the job runs, such as `after 5m`, and nothing checks it. The id after `in` names the service that runs the job. It is a name, not a reference: no file of the contexts declares services.
+`node-id`, `name`, `OPEN`, `CLOSE`, `SP` and `EOL` are as in the grammar of the architecture. A context's head always opens a block, since a context has an aggregate and a command; the other heads end their line when there is nothing to put in their block. The `text` after `after` is the rest of the head line up to the spaces and the `{` that open the job's block, or the end of the line, and MUST NOT be empty. It is free text that says when the job runs, such as `after 5m`, and nothing checks it. The id after `in` on a job's head names the service that runs the job. It is a name, not a reference: no file of the contexts declares services. A `state-ref` is the id of a state of the edge's own aggregate, as the block of the aggregate declares it, or `none`, which is no state at all: [States](#states) says what the three lines mean.
 
 ### Semantics
 
-**One aggregate.** A context MUST have exactly one `aggregate` and at least one `command`. Its aggregate's id is local to the context, so another context MAY declare an aggregate of the same id. A state's id is local to its aggregate, where it MUST NOT be listed twice.
+**One aggregate.** A context MUST have exactly one `aggregate` and at least one `command`. Its aggregate's id is local to the context, so another context MAY declare an aggregate of the same id. A state's id is local to its aggregate, where it MUST NOT be listed twice, and MUST NOT be `none`.
 
 **One namespace.** The id of a context, of a command, of an event, of a job, of an external and of the command of an external MUST be declared once in the repository, whichever file declares it.
 
@@ -437,20 +456,34 @@ api-command ::= SP "command" SP node-id SP "as" SP name EOL
 
 **Edges.** An edge is one line in the block of the item that starts it, and each block takes the lines of its kind alone:
 
-| Block of   | Line                 | Target                        |
-|------------|----------------------|-------------------------------|
-| a command  | `emit <event>`       | an event of the same context  |
-| an event   | `trigger <command>`  | a command of a context        |
-| an event   | `create <job>`       | a job                         |
-| a job      | `call <command>`     | a command of an external      |
-| a job      | `trigger <command>`  | a command of a context        |
+| Block of   | Line                 | Target                                  |
+|------------|----------------------|-----------------------------------------|
+| a command  | `in <state>`         | a state of the same aggregate or `none` |
+| a command  | `emit <event>`       | an event of the same context            |
+| an event   | `from <state>`       | a state of the same aggregate or `none` |
+| an event   | `to <state>`         | a state of the same aggregate or `none` |
+| an event   | `trigger <command>`  | a command of a context                  |
+| an event   | `create <job>`       | a job                                   |
+| a job      | `call <command>`     | a command of an external                |
+| a job      | `trigger <command>`  | a command of a context                  |
 
-- The target of a line MUST be declared, and MUST be of the kind the line reaches.
+- The target of a line MUST be declared, and MUST be of the kind the line reaches. [States](#states) says what the three lines that name a state mean.
 - An item MUST NOT list the same line twice.
 - An event MUST be emitted by at least one command, and only by commands of its own context. A job MUST be created by at least one event. A command of an external MUST be called by at least one job.
 - A job MUST have a `call` or a `trigger` line. An external MUST have at least one command.
 
 A command of a context MAY be triggered by nothing and MAY emit nothing: where a command comes from, such as an HTTP endpoint or a topic, is not modelled.
+
+### States
+
+The states of an aggregate say where its commands apply and what its events do to it. A repository's code records that in many ways, so the files say it in their own words, and nothing checks them against the code or against each other:
+
+- `in <state>` in a command's block says that the command applies while the aggregate is in that state. A command MAY have several `in` lines, as `cancel-order` does.
+- `from <state>` in an event's block says that the event applies to the aggregate in that state. An event MAY have several, when commands that apply in more than one state emit it.
+- `to <state>` in an event's block says that the event moves the aggregate to that state. An event MUST NOT have more than one `to` line, and one that moves it nowhere has none.
+- `none` is the absence of a state, as before the aggregate's first event: `place-order in none` is the command that creates the aggregate, and `order-placed from none` its first event. It is no node and is drawn by no edge.
+
+`check` only requires each of the three lines to name a state of the edge's own aggregate, or `none`. Whether the `in` lines of a command and the `from` lines of the events it emits agree, and whether every state is reached, is left to whoever writes the files.
 
 ## Canonical form
 
@@ -474,7 +507,7 @@ The files of the contexts follow these rules:
 - In a context, the aggregate comes first, then the commands by id, then the events by id. In an external, the commands sort by id, and in an aggregate, its states. Ids sort by Unicode code point.
 - A job's head is `job <id> as <name> in <service>`, then ` after <text>` when the job has one.
 - A declaration with an empty block is a bare head, unless its block holds a comment: then it keeps its braces, so that the comment keeps its place.
-- In an event's block, the `trigger` lines come before the `create` lines, and in a job's, the `call` lines before the `trigger` lines. Lines of one kind sort by target.
+- In a command's block, the `in` lines come before the `emit` lines. In an event's block, the `from` lines come first, then the `to` line, then the `trigger` lines, then the `create` lines, and in a job's, the `call` lines before the `trigger` lines. Lines of one kind sort by target.
 
 ## Conformance
 

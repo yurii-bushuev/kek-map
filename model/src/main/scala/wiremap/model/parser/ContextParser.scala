@@ -64,17 +64,21 @@ private[model] object ContextParser {
       opens.fold[Lexer.Item[ContextItem]](Lexer.Item.One(built(Nil, Nil)))(_ => Lexer.Item.Nested(Lexer.block(state)(built)))
     }
 
+  // A command's block says in which states the command applies, then which events it emits.
   private def commandHead[$: P](line: Line): P[Lexer.Item[ContextItem]] =
     P(word("command") ~/ sp ~ nodeId ~ called ~ Parser.open.!.? ~ end).map { (id, name, opens) =>
       def built(edges: List[Edge], closing: List[String]): Command = Command(id, name, edges, line.comments, closing, line.number)
-      opens.fold[Lexer.Item[ContextItem]](Lexer.Item.One(built(Nil, Nil)))(_ => Lexer.Item.Nested(Lexer.block(edge(EdgeKind.Emit))(built)))
+      opens.fold[Lexer.Item[ContextItem]](Lexer.Item.One(built(Nil, Nil)))(_ =>
+        Lexer.Item.Nested(Lexer.block(edge(EdgeKind.In, EdgeKind.Emit))(built))
+      )
     }
 
+  // An event's block says from which states it applies, to which one it moves the aggregate, then what it triggers and creates.
   private def eventHead[$: P](line: Line): P[Lexer.Item[ContextItem]] =
     P(word("event") ~/ sp ~ nodeId ~ called ~ Parser.open.!.? ~ end).map { (id, name, opens) =>
       def built(edges: List[Edge], closing: List[String]): Event = Event(id, name, edges, line.comments, closing, line.number)
       opens.fold[Lexer.Item[ContextItem]](Lexer.Item.One(built(Nil, Nil)))(_ =>
-        Lexer.Item.Nested(Lexer.block(edge(EdgeKind.Trigger, EdgeKind.Create))(built))
+        Lexer.Item.Nested(Lexer.block(edge(EdgeKind.From, EdgeKind.To, EdgeKind.Trigger, EdgeKind.Create))(built))
       )
     }
 
@@ -84,7 +88,8 @@ private[model] object ContextParser {
 
   private def stateLine[$: P]: P[(NodeId, String)] = P(word("state") ~/ sp ~ nodeId ~ called ~ end)
 
-  // A line that starts with one of the kinds given, which the block of a command, an event or a job reads as an edge.
+  // A line that starts with one of the kinds given, which the block of a command, an event or a job reads as an edge. Where a state is
+  // named, `none` is read as an id like any other, which the viewer draws by nothing.
   private def edge(kinds: EdgeKind*): Line => Either[String, Edge] = line =>
     run(line, edgeLine(kinds)(using _)).map((kind, target) => Edge(kind, target, planned = false, via = None, line.comments, line.number))
 

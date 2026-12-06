@@ -23,8 +23,13 @@ class ContextFormatterSuite extends munit.FunSuite {
           |  event order-placed as OrderPlaced {
           |    create nightly-report
           |    trigger reserve-stock
+          |    to created
+          |    from none
           |  }
-          |  command ship-order as ShipOrder
+          |  command ship-order as ShipOrder {
+          |    emit order-shipped
+          |    in paid
+          |  }
           |  command cancel-order as CancelOrder {
           |    emit order-cancelled
           |  }
@@ -43,8 +48,13 @@ class ContextFormatterSuite extends munit.FunSuite {
         |  command cancel-order as CancelOrder {
         |    emit order-cancelled
         |  }
-        |  command ship-order as ShipOrder
+        |  command ship-order as ShipOrder {
+        |    in paid
+        |    emit order-shipped
+        |  }
         |  event order-placed as OrderPlaced {
+        |    from none
+        |    to created
         |    trigger reserve-stock
         |    create nightly-report
         |  }

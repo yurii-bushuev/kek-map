@@ -73,11 +73,11 @@ class ContextParserSuite extends munit.FunSuite {
   test("each block reads the lines of its kind only") {
     assertEquals(
       errors(Contexts.parseContext(order, "context order as Order {\n  command a as A {\n    trigger b\n  }\n}\n")),
-      List(s"$order:3: column 5: expected `emit`, found `trigger b`")
+      List(s"$order:3: column 5: expected `in` or `emit`, found `trigger b`")
     )
     assertEquals(
       errors(Contexts.parseContext(order, "context order as Order {\n  event a as A {\n    emit b\n  }\n}\n")),
-      List(s"$order:3: column 5: expected `trigger` or `create`, found `emit b`")
+      List(s"$order:3: column 5: expected `from` or `to` or `trigger` or `create`, found `emit b`")
     )
     assertEquals(
       errors(Contexts.parseContext(order, "context order as Order {\n  aggregate a {\n    create b\n  }\n}\n")),
@@ -94,6 +94,59 @@ class ContextParserSuite extends munit.FunSuite {
     assertEquals(
       errors(Contexts.parseExternal(provider, "external p {\n  call a\n}\n")),
       List(s"$provider:2: column 3: expected `command`, found `call a`")
+    )
+  }
+
+  test("a command's `in` lines and an event's `from` and `to` lines take a state or `none`, and any word but `any` and `group` is one") {
+    assertEquals(
+      context(
+        """context order as Order {
+          |  aggregate a as A {
+          |    state none as None
+          |    state in as In
+          |  }
+          |  command c as C {
+          |    emit e
+          |    in in
+          |    in none
+          |  }
+          |  event e as E {
+          |    create j
+          |    from in
+          |    to none
+          |  }
+          |}
+          |""".stripMargin
+      ),
+      """context order as Order {
+        |  aggregate a as A {
+        |    state in as In
+        |    state none as None
+        |  }
+        |  command c as C {
+        |    in in
+        |    in none
+        |    emit e
+        |  }
+        |  event e as E {
+        |    from in
+        |    to none
+        |    create j
+        |  }
+        |}
+        |""".stripMargin
+    )
+    assertEquals(
+      errors(Contexts.parseContext(order, "context order as Order {\n  command c as C {\n    in any\n  }\n}\n")),
+      List(s"$order:3: column 8: expected a node id, found `any`")
+    )
+    assertEquals(
+      errors(Contexts.parseContext(order, "context order as Order {\n  event e as E {\n    in created\n  }\n}\n")),
+      List(s"$order:3: column 5: expected `from` or `to` or `trigger` or `create`, found `in created`")
+    )
+    assertEquals(
+      errors(Contexts.parseContext(order, "context order as Order {\n  command c as C {\n    from created\n  }\n}\n")),
+      List(s"$order:3: column 5: expected `in` or `emit`, found `from created`")
     )
   }
 

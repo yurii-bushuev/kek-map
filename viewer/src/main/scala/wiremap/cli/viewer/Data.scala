@@ -20,7 +20,7 @@ object Data {
 
   // The version of the page's data. A link carries it, and the hosted viewer opens only the links of its own version, so it changes with
   // any change to the data that a page of another version would read wrong.
-  val Format: Int = 2
+  val Format: Int = 3
 
   // The head with what it removed put back: removed nodes with their edges, removed edges on the nodes they start from, and removed nodes
   // in the head's groups they belonged to. Removed groups are not drawn.
@@ -304,10 +304,14 @@ object Data {
   )
 
   // The Processes tab: the contexts laid out under each mode's key followed by `p`, as the keys of its boxes and its data, with what the
-  // page says of each declaration: its description, an aggregate's states, and a job's service and `after`.
+  // page says of each declaration: its description, and a job's service and `after`.
   private def tab(p: Processes): (List[(String, Json)], Json) = {
-    val layouts = Mode.values.toList.map(mode => s"${mode.key}p" -> Layout.compute(p.model, mode))
     val graph   = Graph(p.model)
+    // The states of an aggregate lie in different layers: the group that holds them is a band, which keeps them along the top of the
+    // context's layers.
+    val state   = graph.nodes.filter(_.kind == NodeKind.State).map(_.id).toSet
+    val bands   = p.model.groups.filter(g => g.members.exists(m => state(m.node))).map(_.id).toSet
+    val layouts = Mode.values.toList.map(mode => s"${mode.key}p" -> Layout.compute(p.model, mode, bands = bands))
 
     // One field per layout, under its key: the item as that layout draws it, or null where it doesn't.
     def at[A, K](items: Layout => List[A], key: A => K)(json: A => Json)(k: K): List[(String, Json)] =
@@ -324,6 +328,7 @@ object Data {
     val commands   = (contexts.flatMap(_.commands) ++ externals.flatMap(_.commands)).map(c => c.id -> c.comments).toMap
     val events     = contexts.flatMap(_.events).map(e => e.id -> e.comments).toMap
     val jobs       = p.contexts.jobs.map(_.declaration).map(j => j.id -> j).toMap
+    val states     = contexts.flatMap(c => c.aggregate.toList.flatMap(_.states).map(s => Contexts.stateId(c.id, s.id) -> s.comments)).toMap
 
     // The comments before a declaration, as the text that describes it, when they say anything.
     def doc(comments: List[String]): List[(String, Json)] = {
@@ -334,16 +339,10 @@ object Data {
     // What the page says of a node beyond what the Map says of any.
     def said(n: Node): List[(String, Json)] = n.kind match {
       case NodeKind.Aggregate =>
-        aggregates.get(n.id).toList.flatMap { (a, own) =>
-          doc(if (a.comments.exists(_.trim.nonEmpty)) a.comments else own) ++
-            Option
-              .when(a.states.nonEmpty)(
-                "states" -> Json.arr(a.states.map(s => Json.obj("id" -> Json.str(s.id.value), "name" -> Json.str(s.name))))
-              )
-              .toList
-        }
+        aggregates.get(n.id).toList.flatMap((a, own) => doc(if (a.comments.exists(_.trim.nonEmpty)) a.comments else own))
       case NodeKind.Command   => commands.get(n.id).toList.flatMap(doc)
       case NodeKind.Event     => events.get(n.id).toList.flatMap(doc)
+      case NodeKind.State     => states.get(n.id).toList.flatMap(doc)
       case NodeKind.Job       =>
         jobs
           .get(n.id)
@@ -368,15 +367,18 @@ object Data {
       )
     }
 
-    // A group for each context and for each external, which says which it is, since the page draws the latter as outside.
+    // A group for each context, for the states of its aggregate and for each external, which says which it is, since the page draws an
+    // external as outside. `members` are the group's own nodes and `nodes` every node it holds, those of the groups inside it included.
     val groups = p.model.groups.map { g =>
-      val members = g.members.map(_.node)
+      val members = graph.nodesOf(g.id).toList.sortBy(_.value)
+      val kind    =
+        if (contexts.exists(_.id == g.id)) "context" else if (externals.exists(_.id == g.id)) "external" else "aggregate"
       Json.Obj(
         List(
           "id"            -> Json.str(g.id.value),
-          "kind"          -> Json.str(if (contexts.exists(_.id == g.id)) "context" else "external"),
-          "members"       -> Json.arr(members.map(m => Json.str(m.value))),
-          "groups"        -> Json.arr(List.empty[Json]),
+          "kind"          -> Json.str(kind),
+          "members"       -> Json.arr(g.members.map(m => Json.str(m.node.value))),
+          "groups"        -> Json.arr(g.groups.map(_.group.value).sorted.map(Json.str)),
           "nodes"         -> Json.arr(members.map(m => Json.str(m.value))),
           "anchors"       -> Json.arr(List.empty[Json]),
           "memberAnchors" -> Json.arr(List.empty[Json])

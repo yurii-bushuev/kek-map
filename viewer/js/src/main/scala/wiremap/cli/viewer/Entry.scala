@@ -23,7 +23,11 @@ object Entry {
       case _ => ()
     }
 
-    val context  = Contexts.parseContext("wiremap/context/order.txt", "context order as Order {\n  command place-order as PlaceOrder {\n    emit order-placed\n  }\n  event order-placed as OrderPlaced\n}\n")
+    val context  = Contexts.parseContext(
+      "wiremap/context/order.txt",
+      "context order as Order {\n  aggregate order {\n    state created as Created\n  }\n  command place-order as PlaceOrder {\n    in none\n    " +
+        "emit order-placed\n  }\n  event order-placed as OrderPlaced {\n    from none\n    to created\n  }\n}\n"
+    )
     val job      = Contexts.parseJob("wiremap/job/capture-payment.txt", "job capture-payment as CapturePayment in payment-service after 5m {\n  call capture-on-provider\n}\n")
     val external = Contexts.parseExternal("wiremap/external/payment-provider.txt", "external payment-provider {\n  command capture-on-provider as CaptureOnProvider\n}\n")
     (context, job, external) match {
