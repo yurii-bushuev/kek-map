@@ -1,11 +1,11 @@
 ---
 name: wiremap
-description: Write or update a repository's Wiremap model (`wiremap/model.txt` and `wiremap/evidence.txt`), or report what a pull request changes in its architecture. Use when asked to extract a Wiremap model, to update it for a change, or to report a PR's architecture change.
+description: Write or update a repository's Wiremap model (`wiremap/model.txt` and `wiremap/evidence.txt`) and its contexts (`wiremap/context/`, `wiremap/job/`, `wiremap/external/`), or report what a pull request changes in its architecture. Use when asked to extract a Wiremap model or its contexts, to update them for a change, or to report a PR's architecture change.
 ---
 
 # Wiremap
 
-A Wiremap model describes one repository's architecture. The syntax and every constraint are in the format spec, [format.md](format.md): read it before you write a model. Run `wiremap` from the repository root, or give it `--root`; `wiremap --help` gives its usage and [cli.md](cli.md) describes each command.
+A Wiremap model describes one repository's architecture and, when its code has aggregates, what they do: its contexts. The syntax and every constraint are in the format spec, [format.md](format.md): read it before you write a model. Run `wiremap` from the repository root, or give it `--root`; `wiremap --help` gives its usage and [cli.md](cli.md) describes each command.
 
 Before anything else, run `wiremap --version`: this skill needs at least the version in [wiremap-version.txt](wiremap-version.txt). In Claude Code, the Wiremap plugin provides `wiremap`: it runs a `wiremap` installed on `PATH` that is at least that version, else exactly that release, which its first run downloads, so it prints a download line on stderr once. When `wiremap` is not on `PATH`, or prints an older version, ask the user whether to install the latest release with `curl -fsSL https://raw.githubusercontent.com/ghostdogpr/wiremap/main/install.sh | sh`, which puts it in `WIREMAP_INSTALL_DIR`, by default `~/.local/bin`, and run it only on their yes; when that directory is not on `PATH`, run `wiremap` by its full path there. On Windows, point them to `wiremap-windows-x86_64.zip` on https://github.com/ghostdogpr/wiremap/releases/latest instead.
 
@@ -13,6 +13,7 @@ Pick the mode:
 
 - **Extract**: the user asks for a model and the repository has none (no `wiremap/model.txt`), or asks for the model to be rebuilt.
 - **Update**: the model exists and the code has changed since the model last matched it. A proposal of a change not built yet follows Planned in [extraction.md](extraction.md).
+- **Contexts**: the user asks for the contexts of a repository, or Extract finds aggregates in its code (Contexts below).
 - **PR report**: the user wants to know what a pull request changes in the architecture and the repository has no model. When it has one and the PR changes `wiremap/model.txt` or `wiremap/evidence.txt`, take the commits as in step 1 of PR report and unpack them as in its step 2, run `wiremap check --root <tmp>/head/<root>`, then `wiremap report --base <tmp>/base/<root> --root <tmp>/head/<root>`. When it has one and the PR doesn't change it, leave the checkout as it is: take the commits as in step 1 of PR report, check the head out in a new temporary directory from the git root (`git clone -q --shared <git root> <tmp>/head && git -C <tmp>/head checkout -q --detach <head>`), and run Update there, from `<tmp>/head/<root>`, with the PR's base commit as its base: its last step prints the report. Only Update and a proposal edit the repository's own `wiremap/`.
 
 The model is **reproducible**: two agents extracting the same commit write the same model. When a rule in [extraction.md](extraction.md) settles a choice, follow it even where you would choose otherwise. When no rule settles it, make the choice and record it as a **judgment call**: one line naming the fact it affects and why. When a rule settles a choice but asks for a **note** (of what it leaves out), write one line naming what and which rule; a note is not a judgment call. The topology you used, the judgment calls and the notes always go in your final message, and also in the PR description when you write one, never in a file under `wiremap/` except as the conventions the user accepts (below).
@@ -29,9 +30,19 @@ A repository can keep its own conventions in `wiremap/conventions.md`, next to `
 
 1. Read [extraction.md](extraction.md) in full, and `wiremap/conventions.md` when it exists.
 2. Choose the topology, then list the nodes, then each node's edges, then the groups, applying its rules. Read the code of every node: each edge comes from code or configuration you have read.
-3. Write `wiremap/model.txt` and `wiremap/evidence.txt`. When rebuilding, copy every `rule` line of the old model, and keep `wiremap/conventions.md` as it is.
+3. Write `wiremap/model.txt` and `wiremap/evidence.txt`, and the contexts when the repository has aggregates (Contexts below). When rebuilding, copy every `rule` line of the old model, and keep `wiremap/conventions.md` as it is.
 4. Finish the model.
-5. End with a proposed line for the repository's `AGENTS.md` (or its `CLAUDE.md` when it has only that), such as: "A change to the architecture (a service, job, store, channel or external system, a call or connection between them) also updates `wiremap/`: use the wiremap skill's Update mode, then run `wiremap check`." Ask before adding it.
+5. End with a proposed line for the repository's `AGENTS.md` (or its `CLAUDE.md` when it has only that), such as: "A change to the architecture (a service, job, store, channel or external system, a call or connection between them) or to what an aggregate does (a command, an event, a state, a job) also updates `wiremap/`: use the wiremap skill's Update mode, then run `wiremap check`." Ask before adding it.
+
+## Contexts
+
+The contexts say what each aggregate of the repository does, by the rules in [contexts.md](contexts.md). A repository with contexts and no architecture to model passes `wiremap check` with the files of the contexts alone.
+
+1. Read [contexts.md](contexts.md) in full, and `wiremap/conventions.md` when it exists.
+2. Find every aggregate, then write each context's file `wiremap/context/<id>.txt`, the externals `wiremap/external/<id>.txt` its jobs call and the jobs `wiremap/job/<id>.txt`, by the rules there. Each line comes from code you have read.
+3. Finish the model.
+
+The contexts are edited, never re-extracted: a change that touches what they say re-reads what it touched, as Update's step 4 says, and keeps the ids of what stays.
 
 ## Update
 
@@ -50,12 +61,13 @@ The model is edited, never re-extracted. Every fact the change doesn't touch sta
    - A change to a setting that turns a resource on or off (Off by default in extraction.md) re-checks that resource: add it, or remove it with its edges.
    - A change to a `via`'s routes re-checks every edge through it.
    - For a node the change adds or renames, search the code for its address, database or topic name: every node whose edges could reach it is re-checked.
+   - A changed file that a context, a job or an external of the contexts comes from (Find the aggregates in [contexts.md](contexts.md)) is read again for what it declares: apply the rules there, keeping the ids of what stays and removing what the code no longer has.
 5. **Cascade.**
    - Remove each outside node with no edge to or from it any more.
    - Remove a removed node from its groups, and a group left with no nodes, with the `group` lines that name it.
    - Repeat until nothing more is removed.
 6. Finish the model.
-7. Run `wiremap report --base <tmp>` and end with its output and the nodes and edges still `planned`.
+7. Run `wiremap report --base <tmp>` and end with its output, the nodes and edges still `planned`, and what changed in the contexts, which the report leaves out.
 
 ## PR report
 
