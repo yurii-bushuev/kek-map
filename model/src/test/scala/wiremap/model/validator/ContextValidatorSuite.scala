@@ -170,7 +170,7 @@ class ContextValidatorSuite extends munit.FunSuite {
     )
   }
 
-  test("an `in`, a `from` or a `to` names a state of its own aggregate, or `none`, and an event moves it to one state") {
+  test("an `in`, a `from` or a `to` names a state of its own aggregate, or `none`") {
     val shop  =
       """context order as Order {
         |  aggregate order as Order {
@@ -194,8 +194,7 @@ class ContextValidatorSuite extends munit.FunSuite {
       problems(build(List((order, shop)))),
       List(
         s"$order:8: undeclared state `missing`",
-        s"$order:13: `order` is a context, not a state of the context's aggregate",
-        s"$order:15: `order-placed` already moves the aggregate to a state on line 14: an event has one `to` line"
+        s"$order:13: `order` is a context, not a state of the context's aggregate"
       )
     )
     // An id the contexts share declares no state, even in the context that names it.
@@ -276,6 +275,34 @@ class ContextValidatorSuite extends munit.FunSuite {
         |}
         |""".stripMargin
     assertEquals(problems(build(List((order, loose)))), Nil)
+  }
+
+  test("an event moves the aggregate to several states when where it is applied decides where, and names each of them once") {
+    val cancelling =
+      """context order as Order {
+        |  aggregate order as Order {
+        |    state cancelled as Cancelled
+        |    state created as Created
+        |    state paid as Paid
+        |  }
+        |  command cancel-order as CancelOrder {
+        |    in created
+        |    in paid
+        |    emit order-cancelled
+        |  }
+        |  event order-cancelled as OrderCancelled {
+        |    from created
+        |    from paid
+        |    to cancelled
+        |    to paid
+        |  }
+        |}
+        |""".stripMargin
+    assertEquals(problems(build(List((order, cancelling)))), Nil)
+    assertEquals(
+      problems(build(List((order, cancelling.replace("    to paid\n", "    to cancelled\n    to paid\n"))))),
+      List(s"$order:16: `order-cancelled` already has a to edge to `cancelled` on line 15")
+    )
   }
 
   test("an event is emitted, a job is created, and a command of an external is called") {

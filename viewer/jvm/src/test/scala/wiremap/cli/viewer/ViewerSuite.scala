@@ -764,6 +764,14 @@ class ViewerSuite extends munit.FunSuite {
     )
   }
 
+  test("an event with several `to` lines has a solid edge to each of those states, and each sits after the event") {
+    val json = data(Viewer.page(nothing._1, nothing._2, contexts = Models.branching))
+    List("order.cancelled", "order.refunded").foreach { state =>
+      assert(json.contains(s""""id":${str(s"order-cancelled to $state")}"""), s"no edge from order-cancelled to $state")
+      assert(at(json, state, "hp")._1 > at(json, "order-cancelled", "hp")._1, s"$state doesn't follow order-cancelled")
+    }
+  }
+
   test("a state is a pill as wide as its name, with ports at its ends, and on a phone a round node with its name below") {
     val created = Shapes.of(NodeKind.State, "Created", Mode.Wide)
     val longer  = Shapes.of(NodeKind.State, "AwaitingConfirmation", Mode.Wide)

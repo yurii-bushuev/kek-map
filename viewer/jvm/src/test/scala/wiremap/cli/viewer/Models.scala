@@ -93,6 +93,37 @@ object Models {
     ContextModel(List(order, stock, payment), List(capture), List(provider))
   }
 
+  // An order whose cancelling ends in either of two states: an event with two `to` lines, each drawn to its own state.
+  lazy val branching: ContextModel =
+    ContextModel(
+      List(
+        parsed(
+          Contexts.parseContext(
+            "wiremap/context/order.txt",
+            """context order as Order {
+              |  aggregate order {
+              |    state cancelled as Cancelled
+              |    state created as Created
+              |    state refunded as Refunded
+              |  }
+              |  command cancel-order as CancelOrder {
+              |    in created
+              |    emit order-cancelled
+              |  }
+              |  event order-cancelled as OrderCancelled {
+              |    from created
+              |    to cancelled
+              |    to refunded
+              |  }
+              |}
+              |""".stripMargin
+          )
+        )
+      ),
+      Nil,
+      Nil
+    )
+
   // What a parse returns, or the test fails.
   private def parsed[A](either: Either[List[Problem], A]): A =
     either.fold(problems => throw new IllegalArgumentException(problems.map(_.render).mkString("\n")), identity)

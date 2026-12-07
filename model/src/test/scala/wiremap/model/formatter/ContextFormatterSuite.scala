@@ -23,6 +23,7 @@ class ContextFormatterSuite extends munit.FunSuite {
           |  event order-placed as OrderPlaced {
           |    create nightly-report
           |    trigger reserve-stock
+          |    to shipped
           |    to created
           |    from none
           |  }
@@ -55,6 +56,7 @@ class ContextFormatterSuite extends munit.FunSuite {
         |  event order-placed as OrderPlaced {
         |    from none
         |    to created
+        |    to shipped
         |    trigger reserve-stock
         |    create nightly-report
         |  }

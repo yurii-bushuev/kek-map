@@ -134,14 +134,8 @@ final private[model] class ContextValidator(model: ContextModel) {
             .map(s => at(f.file)(s.line, "`none` names the absence of a state, so no state has it as its id")) ++
           twice(a.states)(_.id, _.line).map((s, first) => at(f.file)(s.line, s"state `${s.id.value}` is already listed on line $first"))
       } ++ c.commands.flatMap(c => behaviour(c.id, c.name, c.edges, c.line, f.file)) ++
-      c.events.flatMap(e => behaviour(e.id, e.name, e.edges, e.line, f.file) ++ oneDestination(e, f.file))
+      c.events.flatMap(e => behaviour(e.id, e.name, e.edges, e.line, f.file))
   }
-
-  // An event moves the aggregate to one state at most: each `to` line after its first, with the line of the first.
-  private def oneDestination(e: Event, file: String): List[Problem] =
-    twice(e.edges.filter(_.kind == EdgeKind.To))(_.kind, _.line).map((edge, first) =>
-      at(file)(edge.line, s"`${e.id.value}` already moves the aggregate to a state on line $first: an event has one `to` line")
-    )
 
   // The name of a command or of an event, and that it lists none of its edges twice.
   private def behaviour(id: NodeId, name: String, edges: List[Edge], line: Int, file: String): List[Problem] =

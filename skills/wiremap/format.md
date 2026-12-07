@@ -480,7 +480,7 @@ The states of an aggregate say where its commands apply and what its events do t
 
 - `in <state>` in a command's block says that the command applies while the aggregate is in that state. A command MAY have several `in` lines, as `cancel-order` does.
 - `from <state>` in an event's block says that the event applies to the aggregate in that state. An event MAY have several, when commands that apply in more than one state emit it.
-- `to <state>` in an event's block says that the event moves the aggregate to that state. An event MUST NOT have more than one `to` line, and one that moves it nowhere has none.
+- `to <state>` in an event's block says that the event moves the aggregate to that state. An event MAY have several `to` lines, when where it moves the aggregate depends on the state it is applied in or on its data, and one that moves it nowhere has none.
 - `none` is the absence of a state, as before the aggregate's first event: `place-order in none` is the command that creates the aggregate, and `order-placed from none` its first event. It is no node and is drawn by no edge.
 
 `check` only requires each of the three lines to name a state of the edge's own aggregate, or `none`. Whether the `in` lines of a command and the `from` lines of the events it emits agree, and whether every state is reached, is left to whoever writes the files.
@@ -507,7 +507,7 @@ The files of the contexts follow these rules:
 - In a context, the aggregate comes first, then the commands by id, then the events by id. In an external, the commands sort by id, and in an aggregate, its states. Ids sort by Unicode code point.
 - A job's head is `job <id> as <name> in <service>`, then ` after <text>` when the job has one.
 - A declaration with an empty block is a bare head, unless its block holds a comment: then it keeps its braces, so that the comment keeps its place.
-- In a command's block, the `in` lines come before the `emit` lines. In an event's block, the `from` lines come first, then the `to` line, then the `trigger` lines, then the `create` lines, and in a job's, the `call` lines before the `trigger` lines. Lines of one kind sort by target.
+- In a command's block, the `in` lines come before the `emit` lines. In an event's block, the `from` lines come first, then the `to` lines, then the `trigger` lines, then the `create` lines, and in a job's, the `call` lines before the `trigger` lines. Lines of one kind sort by target.
 
 ## Conformance
 
