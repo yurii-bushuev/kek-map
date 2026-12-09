@@ -1,56 +1,26 @@
 # Install
 
-## Claude Code
+`wiremap` brings its own agent skills: the command comes first, then `wiremap skill install` writes the skills into the repository, where its agents read them and where they are committed with its code.
 
-```
-/plugin marketplace add ghostdogpr/wiremap
-/plugin install wiremap@wiremap
-```
-
-This installs the skill and the `wiremap` command, which downloads the release the skill needs the first time Claude runs it, and again when a plugin update needs a newer one.
+## The command
 
 ::: info
-The plugin's `wiremap` is on the `PATH` of Claude's shell only. To run `wiremap` in your own terminal, install it as below; that one takes precedence, so keep it at least as recent as the skill needs: the skill checks and offers to update it.
+Where `wiremap` is downloaded from is not public yet. Until it is, get it from the person who builds it, or build it from this repository with the skill in `.agents/skills/wiremap-native-build/`.
 :::
 
-## Codex
+## The skills
+
+In the repository, run:
 
 ```bash
-codex plugin marketplace add ghostdogpr/wiremap
-codex plugin add wiremap@wiremap
+wiremap skill install
 ```
 
-This installs the skill; install the command as below.
+This writes the skills into `.claude/skills/`, which Claude Code reads. For Codex, `--target codex` writes them into `.agents/skills/`, and `--target <dir>` into a directory you name, for any other agent with skills support. The command ends with a line it suggests for the repository's `AGENTS.md`, which it doesn't write: add it by hand, and commit the skills with the code.
 
-::: tip
-If `wiremap` is missing, or older than the release the skill needs, the skill asks before running the install script for you.
-:::
+An agent can do this for you: when `wiremap` is missing, or the repository has no Wiremap skill yet, say so and ask it to set up Wiremap.
 
-## Other agents
-
-The skill is a standard, self-contained `SKILL.md` folder, so any agent with skills support (Cursor, Gemini CLI, OpenCode and others) can use it. Install it with the [`skills`](https://github.com/vercel-labs/skills) command:
-
-```bash
-npx skills add ghostdogpr/wiremap
-```
-
-It asks which agents to install it for. Or copy [`skills/wiremap/`](https://github.com/ghostdogpr/wiremap/tree/main/skills/wiremap) into your agent's skills folder.
-
-Then install the command as below.
-
-## Terminal
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/ghostdogpr/wiremap/main/install.sh | sh
-```
-
-This installs the latest `wiremap` in `~/.local/bin` on Linux and macOS; set `WIREMAP_INSTALL_DIR` to install it elsewhere, and `WIREMAP_VERSION` (such as `v0.1.0`) for another release.
-
-::: warning Linux
-The binary needs glibc 2.34 or later (Ubuntu 22.04, Debian 12, RHEL 9 and later) and zlib.
-:::
-
-On Windows, put `wiremap.exe` from the [latest release](https://github.com/ghostdogpr/wiremap/releases/latest)'s `wiremap-windows-x86_64.zip` on your `PATH`.
+After a `wiremap` update, `wiremap skill check` prints the skill files that differ from the installed version, and `wiremap skill install` rewrites them.
 
 ::: warning Windows
 `wiremap check` expects LF line endings in the model files: add `wiremap/** text eol=lf` to `.gitattributes`.

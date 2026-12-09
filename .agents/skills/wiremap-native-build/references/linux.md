@@ -21,6 +21,6 @@ Scala Native finds a `clang` on the `PATH` by itself. To name another one, evalu
 
 - Which clang linked, and the time of a link and the size of the binary, next to the 113 s to 130 s and the 6,145,536 bytes of Windows.
 - Whether `zlib.h` was there before anything was installed.
-- What the binary needs, with `ldd <binary>`. `install.sh` promises "Linux with glibc 2.34 or later and zlib" for the binary it installs: one linked on the runner of the release keeps that promise, and one linked elsewhere may not. Alpine and the other distributions on musl are another matter, of which the release notes of 0.5.13 say only that their support "was improved"; a binary that is static altogether is not documented and was not tried.
+- What the binary needs, with `ldd <binary>`: the version of glibc and of zlib it was linked against here, since a binary linked on one distribution may not start on an older one. Alpine and the other distributions on musl are another matter, of which the release notes of 0.5.13 say only that their support "was improved"; a binary that is static altogether is not documented and was not tried.
 - The checks of the skill: `--version`, the golden report and the page of `otel-demo`.
 - `view` without `--no-open` starts a browser through `xdg-open`, which needs a desktop: pass `--no-open`, or set `CI` as the tests do.

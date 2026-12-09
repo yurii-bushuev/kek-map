@@ -30,6 +30,12 @@ final case class ReportOptions(base: String, link: Flag, root: String = ".")
 @main
 final case class ViewOptions(base: Option[String] = None, out: Option[String] = None, noOpen: Flag, link: Flag, root: String = ".")
 
+/**
+  * The options of `wiremap skill install` and `wiremap skill check`.
+  */
+@main
+final case class SkillOptions(target: String = "claude", root: String = ".")
+
 object Main {
 
   private val helpText: String =
@@ -40,9 +46,12 @@ object Main {
       |  fmt                  rewrite the model, evidence and context files in canonical form
       |  report --base <dir>  print the change from the model at <dir> to this one, in Markdown
       |  view                 write the viewer page and open it in the browser
+      |  skill install        write the agent skills of this wiremap into the repository
+      |  skill check          print the skill files that differ from this wiremap's
       |
       |Options:
       |  --root <dir>         the repository root, the current directory by default
+      |  --target <t>         skill: claude for .claude/skills, codex for .agents/skills, or a directory
       |  --base <dir>         view: also show the change from the model at <dir>
       |  --link               report: end with a link that opens the change in the hosted viewer;
       |                       view: print that link instead of writing a page
@@ -60,7 +69,7 @@ object Main {
 
   val versionText: String = s"wiremap $version"
 
-  private val valued: Set[String] = Set("--root", "--base", "--out")
+  private val valued: Set[String] = Set("--root", "--base", "--out", "--target")
 
   def main(args: Array[String]): Unit = {
     val out  = new PrintStream(System.out, true, UTF_8)
@@ -90,19 +99,24 @@ object Main {
     } else {
       val commands = new Commands(out, err, env, cwd, open)
       args match {
-        case "check" :: rest  => parsed(ParserForClass[RootOptions].constructEither(rest, printHelpOnExit = false))(commands.check)
-        case "fmt" :: rest    => parsed(ParserForClass[RootOptions].constructEither(rest, printHelpOnExit = false))(commands.fmt)
-        case "report" :: rest => parsed(ParserForClass[ReportOptions].constructEither(rest, printHelpOnExit = false))(commands.report)
-        case "view" :: rest   => parsed(ParserForClass[ViewOptions].constructEither(rest, printHelpOnExit = false))(commands.view)
-        case command :: _     => usage(s"unknown command `$command`")
-        case Nil              => usage("no command")
+        case "check" :: rest              => parsed(ParserForClass[RootOptions].constructEither(rest, printHelpOnExit = false))(commands.check)
+        case "fmt" :: rest                => parsed(ParserForClass[RootOptions].constructEither(rest, printHelpOnExit = false))(commands.fmt)
+        case "report" :: rest             => parsed(ParserForClass[ReportOptions].constructEither(rest, printHelpOnExit = false))(commands.report)
+        case "view" :: rest               => parsed(ParserForClass[ViewOptions].constructEither(rest, printHelpOnExit = false))(commands.view)
+        case "skill" :: "install" :: rest =>
+          parsed(ParserForClass[SkillOptions].constructEither(rest, printHelpOnExit = false))(commands.installSkills)
+        case "skill" :: "check" :: rest   => parsed(ParserForClass[SkillOptions].constructEither(rest, printHelpOnExit = false))(commands.checkSkills)
+        case "skill" :: sub :: _          => usage(s"unknown skill command `$sub`")
+        case "skill" :: Nil               => usage("no skill command")
+        case command :: _                 => usage(s"unknown command `$command`")
+        case Nil                          => usage("no command")
       }
     }
   }
 }
 
 /**
-  * The four commands, which write to `out` and `err` and return their exit status.
+  * The commands, which write to `out` and `err` and return their exit status.
   */
 final private class Commands(out: PrintStream, err: PrintStream, env: Map[String, String], cwd: Path, open: Path => Unit) {
 
@@ -218,6 +232,70 @@ final private class Commands(out: PrintStream, err: PrintStream, env: Map[String
         0
       }
     )
+  }
+
+  // Where `--target` puts the skills under the repository root: `claude` and `codex` name an agent's skills directory, anything else a
+  // directory given by the user.
+  private def skillsDirectory(target: String): String = target match {
+    case "claude" => ".claude/skills"
+    case "codex"  => ".agents/skills"
+    case other    => other
+  }
+
+  // Writes the skills this command carries into the repository, or the exit status once `err` says why it can't. The files already there
+  // as they are stay untouched, so they print nothing and a second run is quiet.
+  def installSkills(options: SkillOptions): Int = {
+    val dir    = skillsDirectory(options.target)
+    val result = skills.flatMap(skills =>
+      directory(options.root).flatMap(root =>
+        Try(skills.install(root.resolve(dir))).toEither.left.map { e =>
+          line(err, s"wiremap: ${located(options.root, dir)}: can't be written: ${e.getMessage}")
+          1
+        }
+      )
+    )
+    result match {
+      case Left(status) => status
+      case Right(paths) =>
+        paths.foreach(path => line(out, located(options.root, s"$dir/$path")))
+        suggest(options.root)
+        if (out.checkError()) 1 else 0
+    }
+  }
+
+  // The files of the repository's skills that aren't as this command carries them, as `check` reports a model's problems.
+  def checkSkills(options: SkillOptions): Int = {
+    val dir    = skillsDirectory(options.target)
+    val result = skills.flatMap(skills =>
+      directory(options.root).flatMap(root =>
+        Try(skills.problems(root.resolve(dir))).toEither.left.map { e =>
+          line(err, s"wiremap: ${located(options.root, dir)}: can't be read: ${e.getMessage}")
+          1
+        }
+      )
+    )
+    result match {
+      case Left(status) => status
+      case Right(Nil)   => 0
+      case Right(paths) =>
+        paths.foreach(path => line(out, located(options.root, s"$dir/$path: not as in wiremap ${Main.version}")))
+        line(out, if (paths.sizeIs == 1) "1 problem" else s"${paths.size} problems")
+        1
+    }
+  }
+
+  private def suggest(root: String): Unit =
+    line(
+      out,
+      s"Suggested line for ${located(root, "AGENTS.md")} (not written): A change to the architecture (a service, job, store, channel or " +
+        "external system, a call or connection between them) or to what an aggregate does (a command, an event, a state, a job) also " +
+        "updates `wiremap/`: use the wiremap skill, then run `wiremap check`."
+    )
+
+  // The skills this command carries, or the exit status once `err` says they aren't in its build.
+  private lazy val skills: Either[Int, Skills] = Skills.load().left.map { missing =>
+    line(err, s"wiremap: $missing")
+    1
   }
 
   // The name of the directory that the repository at `dir` is, with links followed, or none for a file system's root.

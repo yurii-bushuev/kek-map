@@ -1,3 +1,5 @@
+import java.nio.file.Files
+
 import scala.scalanative.build.Mode
 
 import org.scalajs.sbtplugin.ScalaJSPlugin.autoImport.scalaJSUseMainModuleInitializer
@@ -81,11 +83,8 @@ lazy val cliNative = project
     Compile / unmanagedSourceDirectories += baseDirectory.value.getParentFile / "src" / "main" / "scala",
     // Resources are embedded only on request, and the version, the page and its fonts are read through the classpath.
     nativeConfig ~= { _.withMode(Mode.releaseSize).withEmbedResources(true) },
-    Compile / resourceGenerators += Def.task {
-      val file = (Compile / resourceManaged).value / "wiremap-version.txt"
-      IO.write(file, version.value)
-      Seq(file)
-    }
+    Compile / resourceGenerators += versionResource,
+    embeddedSkills
   )
   .enablePlugins(ScalaNativePlugin)
   .dependsOn(modelNative, viewerNative)
@@ -118,13 +117,37 @@ lazy val cli = project
       "--initialize-at-build-time",
       "-Os"
     ),
-    Compile / resourceGenerators += Def.task {
-      val file = (Compile / resourceManaged).value / "wiremap-version.txt"
-      IO.write(file, version.value)
-      Seq(file)
-    }
+    Compile / resourceGenerators += versionResource,
+    embeddedSkills
   )
   .dependsOn(modelJVM, viewerJVM)
+
+// The version the command prints, where its image reads it.
+lazy val versionResource = Def.task {
+  val file = (Compile / resourceManaged).value / "wiremap-version.txt"
+  IO.write(file, version.value)
+  Seq(file)
+}
+
+// The agent skills of `skills/` as resources of the command: each file under `skills/<name>/`, and `skills/index.txt`, which lists their
+// paths with `/` between their segments. `wiremap skill install` writes them into a repository.
+lazy val embeddedSkills = Def.settings(
+  Compile / resourceGenerators += Def.task {
+    val base   = (ThisBuild / baseDirectory).value / "skills"
+    val target = (Compile / resourceManaged).value / "skills"
+    val paths  =
+      (base ** "*").get().filter(_.isFile).map(f => base.toPath.relativize(f.toPath).toString.replace('\\', '/')).sorted[String]
+    val files  = paths.map { path =>
+      val file = target / path
+      if (!file.exists() || !java.util.Arrays.equals(Files.readAllBytes(file.toPath), Files.readAllBytes(base.toPath / path)))
+        IO.copyFile(base / path, file)
+      file
+    }
+    val index  = target / "index.txt"
+    IO.write(index, paths.map(_ + "\n").mkString)
+    files :+ index
+  }
+)
 
 lazy val commonSettings = Def.settings(
   scalacOptions ++= Seq(

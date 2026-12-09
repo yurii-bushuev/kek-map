@@ -7,11 +7,13 @@ wiremap check [--root <dir>]
 wiremap fmt [--root <dir>]
 wiremap report --base <dir> [--link] [--root <dir>]
 wiremap view [--base <dir>] [--out <file> | --link] [--no-open] [--root <dir>]
+wiremap skill install [--target claude | codex | <dir>] [--root <dir>]
+wiremap skill check [--target claude | codex | <dir>] [--root <dir>]
 ```
 
 Every command works on the repository root given by `--root`, the current directory by default. It doesn't look for `wiremap/` in parent directories, but `check` reads an anchor path that starts with `/` from the git root at or above it, so `--root services/billing` checks the model of one directory of a monorepo. Each problem's location and each file `fmt` prints start with `--root` as given, or with `--base` for the base's problems, so they hold from the current directory.
 
-The exit status is 0 on success, 1 when a model has problems or a directory or file can't be read or written, and 2 on a wrong command line. `wiremap --help` prints the usage and `wiremap --version` the version.
+The exit status is 0 on success, 1 when a model has problems or a directory or file can't be read or written, and 2 on a wrong command line. `wiremap --help` prints the usage and `wiremap --version` the version. The exit status of `skill check` is 1 when the skills differ, as `check` returns it for a model's problems.
 
 ## check
 
@@ -52,3 +54,11 @@ The Map draws three or more outside externals that the same nodes reach in the s
 `view` then opens the page in the default browser, through `xdg-open`, `open` or `start`, except with `--no-open` or when the `CI` environment variable is set. If the browser can't be opened, the path printed is all there is, and the exit status is still 0.
 
 With `--link`, `view` writes no page and opens nothing: it prints the link to the hosted viewer that `report --link` prints, on the Change tab with `--base`, on the Map without it, and on the Processes tab when the repository has contexts and no architecture.
+
+## skill
+
+A `wiremap` command carries its agent skills, this one and the setup skill that installs it, and writes them into a repository, where its agents read them and where they are committed with its code. Both commands work on the repository root given by `--root` and write into the directory that `--target` names: `claude`, the default, for `.claude/skills/`, which Claude Code reads; `codex` for `.agents/skills/`; or any other value as a directory, for an agent with its own.
+
+`skill install` writes every file of every skill, each under `<target>/<skill name>/`, creating the directories. It prints the path of each file it wrote and nothing for a file that is already there as this `wiremap` carries it, so a second run prints only the line it suggests for the repository's `AGENTS.md`, which it never writes: commit the skills and add that line by hand. A file that a skill no longer has stays where it is.
+
+`skill check` writes nothing. It prints the path of each file that differs from what this `wiremap` carries, or is missing, with `1 problem` or their number, and exits 1; on skills up to date it prints nothing and exits 0. So it tells that the skills of a repository came from another `wiremap`.

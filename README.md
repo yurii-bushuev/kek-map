@@ -15,22 +15,13 @@
 
 ## Install
 
-In Claude Code, the plugin brings both the skill and the `wiremap` command, which downloads the release the skill needs on first use:
-
-```
-/plugin marketplace add ghostdogpr/wiremap
-/plugin install wiremap@wiremap
-```
-
-In Codex, install the plugin, then the command:
+The `wiremap` command carries its agent skills. In the repository, run:
 
 ```bash
-codex plugin marketplace add ghostdogpr/wiremap
-codex plugin add wiremap@wiremap
-curl -fsSL https://raw.githubusercontent.com/ghostdogpr/wiremap/main/install.sh | sh
+wiremap skill install
 ```
 
-The install script works on Linux (x86_64 and arm64, with glibc 2.34 or later and zlib) and macOS, and puts `wiremap` in `~/.local/bin`; set `WIREMAP_INSTALL_DIR` to choose another directory. On Windows, download `wiremap-windows-x86_64.zip` from the [latest release](https://github.com/ghostdogpr/wiremap/releases/latest).
+This writes the skills into `.claude/skills/`, for Claude Code. For Codex, `--target codex` writes them into `.agents/skills/`, and `--target <dir>` into a directory you name, for any other agent. Commit them with the code: `wiremap skill check` later tells when they differ from the installed `wiremap`.
 
 ## Your first model
 
