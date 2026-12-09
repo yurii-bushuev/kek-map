@@ -177,11 +177,20 @@ object Repository {
       }
       .isDefined
 
+  // The lines of `text`, each with its line break, which `split("(?<=\n)", -1)` would give: that needs a lookbehind, and the regex engine of
+  // Scala Native has none.
+  private def lines(text: String): List[String] =
+    if (text.isEmpty) List("")
+    else {
+      val parts = text.split("\n", -1)
+      parts.init.map(_ + "\n").toList :+ parts.last
+    }
+
   private def canonical(file: String, text: String, formatted: String): List[Problem] =
     if (text == formatted) Nil
     else {
-      val actual   = text.split("(?<=\n)", -1).toList
-      val expected = formatted.split("(?<=\n)", -1).toList
+      val actual   = lines(text)
+      val expected = lines(formatted)
       val index    = actual.zipAll(expected, "", "").indexWhere(_ != _)
       val message  = expected.lift(index).filter(_.nonEmpty) match {
         case None                                                                                                     => "expected the end of the file"

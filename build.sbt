@@ -1,3 +1,5 @@
+import scala.scalanative.build.Mode
+
 import org.scalajs.sbtplugin.ScalaJSPlugin.autoImport.scalaJSUseMainModuleInitializer
 import sbtcrossproject.{CrossType, Platform}
 
@@ -21,8 +23,8 @@ lazy val root = project
   .settings(name := "wiremap", publish / skip := true)
   .aggregate(modelJVM, viewerJVM, cli)
 
-// The sources and resources a module shares between the JVM and Scala.js stay in `<module>/src`; each platform keeps its own in
-// `<module>/<platform>`.
+// The sources and resources a module shares between the JVM, Scala.js and Scala Native stay in `<module>/src`; each platform keeps its own in
+// `<module>/<platform>`, and the JVM's are compiled for Scala Native too.
 lazy val sharedSources = new CrossType {
   def projectDir(crossBase: File, projectType: String): File                     = crossBase / projectType
   def projectDir(crossBase: File, platform: Platform): File                      = projectDir(crossBase, platform.identifier)
@@ -38,25 +40,55 @@ lazy val untested = Def.settings(
   Test / unmanagedResourceDirectories := Nil
 )
 
-lazy val model = crossProject(JVMPlatform, JSPlatform)
+// The JVM's own sources and resources, which Scala Native compiles as they are.
+lazy val jvmSources = Def.settings(
+  Compile / unmanagedSourceDirectories += baseDirectory.value.getParentFile / "jvm" / "src" / "main" / "scala",
+  Compile / unmanagedResourceDirectories += baseDirectory.value.getParentFile / "jvm" / "src" / "main" / "resources"
+)
+
+lazy val model = crossProject(JVMPlatform, JSPlatform, NativePlatform)
   .crossType(sharedSources)
   .in(file("model"))
   .settings(name := "wiremap-model")
   .settings(commonSettings)
   .settings(libraryDependencies += "com.lihaoyi" %% "fastparse" % fastparseVersion)
 
-lazy val modelJVM = model.jvm.settings(libraryDependencies += "org.scalameta" %% "munit" % munitVersion % Test)
-lazy val modelJS  = model.js.settings(untested)
+lazy val modelJVM    = model.jvm.settings(libraryDependencies += "org.scalameta" %% "munit" % munitVersion % Test)
+lazy val modelJS     = model.js.settings(untested)
+lazy val modelNative = model.native.settings(jvmSources, untested)
 
-lazy val viewer = crossProject(JVMPlatform, JSPlatform)
+lazy val viewer = crossProject(JVMPlatform, JSPlatform, NativePlatform)
   .crossType(sharedSources)
   .in(file("viewer"))
   .settings(name := "wiremap-viewer")
   .settings(commonSettings)
   .dependsOn(model)
 
-lazy val viewerJVM = viewer.jvm.settings(libraryDependencies += "org.scalameta" %% "munit" % munitVersion % Test)
-lazy val viewerJS  = viewer.js.settings(untested, scalaJSUseMainModuleInitializer := true)
+lazy val viewerJVM    = viewer.jvm.settings(libraryDependencies += "org.scalameta" %% "munit" % munitVersion % Test)
+lazy val viewerJS     = viewer.js.settings(untested, scalaJSUseMainModuleInitializer := true)
+lazy val viewerNative = viewer.native.settings(jvmSources, untested)
+
+// The command linked with Scala Native, from the sources of `cli`, for the systems that the skill in `.agents/skills/wiremap-native-build` sets
+// up. A release still ships the GraalVM image that `cli/nativeImage` builds, so the Native projects are not aggregated into `root`.
+lazy val cliNative = project
+  .in(file("cli/native"))
+  .settings(name := "wiremap-cli-native")
+  .settings(commonSettings)
+  .settings(
+    untested,
+    Compile / mainClass                  := Some("wiremap.cli.Main"),
+    libraryDependencies += "com.lihaoyi" %% "mainargs" % mainargsVersion,
+    Compile / unmanagedSourceDirectories += baseDirectory.value.getParentFile / "src" / "main" / "scala",
+    // Resources are embedded only on request, and the version, the page and its fonts are read through the classpath.
+    nativeConfig ~= { _.withMode(Mode.releaseSize).withEmbedResources(true) },
+    Compile / resourceGenerators += Def.task {
+      val file = (Compile / resourceManaged).value / "wiremap-version.txt"
+      IO.write(file, version.value)
+      Seq(file)
+    }
+  )
+  .enablePlugins(ScalaNativePlugin)
+  .dependsOn(modelNative, viewerNative)
 
 lazy val cli = project
   .in(file("cli"))

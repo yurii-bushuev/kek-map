@@ -256,12 +256,13 @@ final private class Commands(out: PrintStream, err: PrintStream, env: Map[String
 object Browser {
 
   // The system is read when the page is opened, since the native image initializes objects at build time. A failed open is ignored: the
-  // path is already printed.
+  // path is already printed. The name is compared without regard to its case: lowering it would take a java.util.Locale, which the javalib of
+  // Scala Native lacks.
   def open(file: Path): Unit = {
-    val os      = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT)
+    val os      = System.getProperty("os.name", "")
     val command =
-      if (os.startsWith("windows")) List("cmd", "/c", "start", "", file.toString)
-      else if (os.startsWith("mac")) List("open", file.toString)
+      if (os.regionMatches(true, 0, "windows", 0, "windows".length)) List("cmd", "/c", "start", "", file.toString)
+      else if (os.regionMatches(true, 0, "mac", 0, "mac".length)) List("open", file.toString)
       else List("xdg-open", file.toString)
     Try(new ProcessBuilder(command*).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()): Unit
   }
